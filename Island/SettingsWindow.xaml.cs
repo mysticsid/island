@@ -72,6 +72,7 @@ public partial class SettingsWindow : Wpf.Ui.Controls.FluentWindow
         OptDock.IsChecked = s.DockEnabled;
         OptReplaceTaskbar.IsChecked = s.ReplaceTaskbar;
         OptDockAutoHide.IsChecked = s.DockAutoHide;
+        DockOptions.Visibility = s.DockEnabled ? Visibility.Visible : Visibility.Collapsed;
         OptStartup.IsChecked = AutoStart.IsEnabled;
         foreach (var name in OrderedTabs(s)) _tabs.Add(new TabRow { Name = name, Visible = !s.HiddenTabs.Contains(name) });
         TabList.ItemsSource = _tabs;
@@ -114,6 +115,7 @@ public partial class SettingsWindow : Wpf.Ui.Controls.FluentWindow
             _s.GameStrip = OptGame.IsChecked == true;
             _s.DockEnabled = OptDock.IsChecked == true;
             what = sender == OptDock ? "dock" : "features";
+            DockOptions.Visibility = _s.DockEnabled ? Visibility.Visible : Visibility.Collapsed;
         }
         _s.Save();
         _apply(what);

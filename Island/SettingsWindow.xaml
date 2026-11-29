@@ -54,6 +54,38 @@
           </StackPanel>
         </Grid>
 
+        <!-- Taskbar: Island's bottom bar, or the normal Windows one -->
+        <TextBlock Text="Taskbar" Style="{StaticResource Section}"/>
+        <ui:CardControl Margin="0,0,0,4" Icon="{ui:SymbolIcon AppsList24}">
+          <ui:CardControl.Header>
+            <StackPanel>
+              <TextBlock Text="Island bottom bar" Style="{StaticResource Title}"/>
+              <TextBlock Text="On: Island's own bar with your most-used apps, instead of the Windows taskbar. Off: the normal Windows taskbar, exactly as it was" Style="{StaticResource Desc}"/>
+            </StackPanel>
+          </ui:CardControl.Header>
+          <ui:ToggleSwitch x:Name="OptDock" Click="Changed" OnContent="Island bar" OffContent="Windows taskbar" AutomationProperties.Name="Island bottom bar"/>
+        </ui:CardControl>
+        <StackPanel x:Name="DockOptions" Margin="24,0,0,0">
+          <ui:CardControl Margin="0,0,0,4" Icon="{ui:SymbolIcon EyeOff24}">
+            <ui:CardControl.Header>
+              <StackPanel>
+                <TextBlock Text="Hide the Windows taskbar" Style="{StaticResource Title}"/>
+                <TextBlock Text="So there aren't two bars. It comes back exactly as it was when the bottom bar is off or Island closes" Style="{StaticResource Desc}"/>
+              </StackPanel>
+            </ui:CardControl.Header>
+            <ui:ToggleSwitch x:Name="OptReplaceTaskbar" Click="Changed" AutomationProperties.Name="Hide the Windows taskbar"/>
+          </ui:CardControl>
+          <ui:CardControl Margin="0,0,0,4" Icon="{ui:SymbolIcon ArrowDown24}">
+            <ui:CardControl.Header>
+              <StackPanel>
+                <TextBlock Text="Gets out of the way" Style="{StaticResource Title}"/>
+                <TextBlock Text="Slides down when an app reaches it, so it never covers anything. Push the mouse to the bottom edge to show it" Style="{StaticResource Desc}"/>
+              </StackPanel>
+            </ui:CardControl.Header>
+            <ui:ToggleSwitch x:Name="OptDockAutoHide" Click="Changed" AutomationProperties.Name="Bottom bar gets out of the way"/>
+          </ui:CardControl>
+        </StackPanel>
+
         <!-- Look -->
         <TextBlock Text="Look" Style="{StaticResource Section}"/>
         <ui:CardControl Margin="0,0,0,4" Icon="{ui:SymbolIcon WindowNew24}">
@@ -195,33 +227,6 @@
             </StackPanel>
           </ui:CardControl.Header>
           <ui:ToggleSwitch x:Name="OptGame" Click="Changed"/>
-        </ui:CardControl>
-        <ui:CardControl Margin="0,0,0,4" Icon="{ui:SymbolIcon AppsList24}">
-          <ui:CardControl.Header>
-            <StackPanel>
-              <TextBlock Text="Bottom bar" Style="{StaticResource Title}"/>
-              <TextBlock Text="Your most-used apps in a slim notch at the bottom. Right-click an icon to keep it or remove it" Style="{StaticResource Desc}"/>
-            </StackPanel>
-          </ui:CardControl.Header>
-          <ui:ToggleSwitch x:Name="OptDock" Click="Changed" AutomationProperties.Name="Bottom bar"/>
-        </ui:CardControl>
-        <ui:CardControl Margin="0,0,0,4" Icon="{ui:SymbolIcon EyeOff24}">
-          <ui:CardControl.Header>
-            <StackPanel>
-              <TextBlock Text="Hide the Windows taskbar" Style="{StaticResource Title}"/>
-              <TextBlock Text="While the bottom bar is on. It comes back exactly as it was when you turn this off or close Island" Style="{StaticResource Desc}"/>
-            </StackPanel>
-          </ui:CardControl.Header>
-          <ui:ToggleSwitch x:Name="OptReplaceTaskbar" Click="Changed" AutomationProperties.Name="Hide the Windows taskbar"/>
-        </ui:CardControl>
-        <ui:CardControl Margin="0,0,0,4" Icon="{ui:SymbolIcon ArrowDown24}">
-          <ui:CardControl.Header>
-            <StackPanel>
-              <TextBlock Text="Bottom bar gets out of the way" Style="{StaticResource Title}"/>
-              <TextBlock Text="Slides down when an app reaches it, so it never covers anything. Push the mouse to the bottom edge to show it" Style="{StaticResource Desc}"/>
-            </StackPanel>
-          </ui:CardControl.Header>
-          <ui:ToggleSwitch x:Name="OptDockAutoHide" Click="Changed" AutomationProperties.Name="Bottom bar gets out of the way"/>
         </ui:CardControl>
         <ui:CardControl Margin="0,0,0,4" Icon="{ui:SymbolIcon Rocket24}">
           <ui:CardControl.Header>

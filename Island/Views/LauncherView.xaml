@@ -1,0 +1,59 @@
+<UserControl x:Class="Island.Views.LauncherView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Foreground="White">
+  <UserControl.Resources>
+    <BooleanToVisibilityConverter x:Key="Vis"/>
+  </UserControl.Resources>
+  <Grid>
+    <Grid.RowDefinitions>
+      <RowDefinition Height="28"/>
+      <RowDefinition Height="8"/>
+      <RowDefinition Height="*"/>
+    </Grid.RowDefinitions>
+
+    <Grid>
+      <TextBox x:Name="Search" Style="{StaticResource Input}" Tag="Search apps, press Enter to open"
+               TextChanged="Search_TextChanged" PreviewKeyDown="Search_KeyDown" Padding="32,0,12,0"/>
+      <TextBlock Text="&#xE721;" FontFamily="{StaticResource Icons}" FontSize="12" Foreground="{StaticResource Sub}"
+                 VerticalAlignment="Center" Margin="12,0,0,0" IsHitTestVisible="False"/>
+      <TextBlock x:Name="Hint" Text="Right-click an app to pin it" FontSize="11" Foreground="{StaticResource Faint}"
+                 HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,12,0" IsHitTestVisible="False"/>
+    </Grid>
+
+    <TextBlock x:Name="Status" Grid.Row="2" Text="Loading apps…" FontSize="12" Foreground="{StaticResource Sub}"
+               HorizontalAlignment="Center" VerticalAlignment="Center"/>
+
+    <ScrollViewer x:Name="Scroller" Grid.Row="2" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled"
+                  Focusable="False" PreviewMouseWheel="Scroller_Wheel">
+      <ItemsControl x:Name="Tiles">
+        <ItemsControl.ItemsPanel>
+          <ItemsPanelTemplate>
+            <WrapPanel Orientation="Vertical"/>
+          </ItemsPanelTemplate>
+        </ItemsControl.ItemsPanel>
+        <ItemsControl.ItemTemplate>
+          <DataTemplate>
+            <Grid x:Name="tile" Width="76" Height="56" Margin="0,0,4,4" Background="Transparent" Cursor="Hand"
+                  ToolTip="{Binding Name}" MouseLeftButtonUp="Tile_Click" MouseRightButtonUp="Tile_RightClick">
+              <Border x:Name="bg" CornerRadius="12" Background="Transparent"/>
+              <StackPanel VerticalAlignment="Center">
+                <Image Source="{Binding Icon}" Width="28" Height="28" RenderOptions.BitmapScalingMode="HighQuality"/>
+                <TextBlock Text="{Binding Name}" FontSize="10.5" Margin="4,4,4,0" TextAlignment="Center"
+                           TextTrimming="CharacterEllipsis" Foreground="#D9FFFFFF"/>
+              </StackPanel>
+              <TextBlock Text="&#xE718;" FontFamily="{StaticResource Icons}" FontSize="9" Foreground="#FF9F0A"
+                         HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,5,7,0"
+                         Visibility="{Binding Pinned, Converter={StaticResource Vis}}"/>
+            </Grid>
+            <DataTemplate.Triggers>
+              <Trigger SourceName="tile" Property="IsMouseOver" Value="True">
+                <Setter TargetName="bg" Property="Background" Value="#1AFFFFFF"/>
+              </Trigger>
+            </DataTemplate.Triggers>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+    </ScrollViewer>
+  </Grid>
+</UserControl>

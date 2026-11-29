@@ -1,0 +1,39 @@
+<UserControl x:Class="Island.Views.ChatView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Foreground="White">
+  <Grid>
+    <Grid.RowDefinitions>
+      <RowDefinition Height="28"/>
+      <RowDefinition Height="8"/>
+      <RowDefinition Height="*"/>
+    </Grid.RowDefinitions>
+    <Grid>
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition/>
+        <ColumnDefinition Width="Auto"/>
+      </Grid.ColumnDefinitions>
+      <TextBox x:Name="ChannelInput" Style="{StaticResource Input}" Tag="Twitch channel name or link, press Enter"
+               KeyDown="Channel_KeyDown"/>
+      <TextBlock x:Name="StatusText" Grid.Column="0" FontSize="11" Foreground="{StaticResource Sub}" HorizontalAlignment="Right"
+                 VerticalAlignment="Center" Margin="0,0,12,0" IsHitTestVisible="False"/>
+      <Button x:Name="ToggleBtn" Grid.Column="1" Style="{StaticResource PrimaryButton}" Content="Watch" Margin="8,0,0,0"
+              Click="Toggle_Click"/>
+    </Grid>
+    <TextBlock x:Name="Empty" Grid.Row="2" TextWrapping="Wrap" FontSize="11.5" Foreground="{StaticResource Sub}"
+               HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center" Margin="40,0"
+               Text="Follow a Twitch chat while you stream or watch. Read-only, no login needed."/>
+    <ScrollViewer x:Name="Scroll" Grid.Row="2" VerticalScrollBarVisibility="Hidden" Focusable="False">
+      <ItemsControl x:Name="List">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate>
+            <TextBlock TextWrapping="Wrap" FontSize="12" Margin="2,0,2,4">
+              <Run Text="{Binding User, Mode=OneWay}" Foreground="{Binding Brush, Mode=OneWay}" FontWeight="SemiBold"/>
+              <Run Text="  "/><Run Text="{Binding Text, Mode=OneWay}"/>
+            </TextBlock>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+    </ScrollViewer>
+  </Grid>
+</UserControl>

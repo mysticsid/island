@@ -1,0 +1,83 @@
+<UserControl x:Class="Island.Views.MusicView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:c="clr-namespace:Island.Controls"
+             Foreground="White">
+  <Grid>
+    <!-- Nothing playing -->
+    <StackPanel x:Name="Empty" VerticalAlignment="Center" HorizontalAlignment="Center">
+      <TextBlock Text="&#xE8D6;" FontFamily="{StaticResource Icons}" FontSize="30" Foreground="{StaticResource Faint}"
+                 HorizontalAlignment="Center"/>
+      <TextBlock Text="Nothing playing" FontSize="15" FontWeight="SemiBold" HorizontalAlignment="Center" Margin="0,10,0,0"/>
+      <TextBlock Text="Play something in Spotify, YouTube or any app" FontSize="12"
+                 Foreground="{StaticResource Sub}" HorizontalAlignment="Center" Margin="0,3,0,0"/>
+    </StackPanel>
+
+    <Grid x:Name="Main" Visibility="Collapsed">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="132"/>
+        <ColumnDefinition Width="20"/>
+        <ColumnDefinition/>
+      </Grid.ColumnDefinitions>
+
+      <Border x:Name="ArtBox" Width="132" Height="132" CornerRadius="18" Background="#1FFFFFFF" VerticalAlignment="Center">
+        <Grid>
+          <TextBlock x:Name="ArtPlaceholder" Text="&#xE8D6;" FontFamily="{StaticResource Icons}" FontSize="36"
+                     Foreground="{StaticResource Faint}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+          <Border x:Name="ArtImage" CornerRadius="18"/>
+        </Grid>
+      </Border>
+
+      <StackPanel Grid.Column="2" VerticalAlignment="Center">
+        <Grid Margin="0,0,0,3">
+          <TextBlock x:Name="AppName" FontSize="10.5" FontWeight="SemiBold" Foreground="{StaticResource Faint}"
+                     VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,70,0"/>
+          <ToggleButton x:Name="LyricsBtn" HorizontalAlignment="Right" Cursor="Hand" Focusable="False"
+                        Checked="Lyrics_Toggled" Unchecked="Lyrics_Toggled"
+                        ToolTip="Show synced lyrics (looks the song up on lrclib.net)">
+            <ToggleButton.Template>
+              <ControlTemplate TargetType="ToggleButton">
+                <Border x:Name="bg" CornerRadius="9" Height="18" Padding="8,0" Background="#14FFFFFF">
+                  <TextBlock x:Name="t" Text="Lyrics" FontSize="10.5" FontWeight="SemiBold" Foreground="#99FFFFFF"
+                             VerticalAlignment="Center"/>
+                </Border>
+                <ControlTemplate.Triggers>
+                  <Trigger Property="IsMouseOver" Value="True">
+                    <Setter TargetName="bg" Property="Background" Value="#24FFFFFF"/>
+                  </Trigger>
+                  <Trigger Property="IsChecked" Value="True">
+                    <Setter TargetName="bg" Property="Background" Value="White"/>
+                    <Setter TargetName="t" Property="Foreground" Value="Black"/>
+                  </Trigger>
+                </ControlTemplate.Triggers>
+              </ControlTemplate>
+            </ToggleButton.Template>
+          </ToggleButton>
+        </Grid>
+        <Grid Height="51" Margin="0,0,0,6">
+          <StackPanel x:Name="InfoPanel">
+            <TextBlock x:Name="TitleText" FontSize="18" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+            <TextBlock x:Name="ArtistText" FontSize="13" Foreground="{StaticResource Sub}" TextTrimming="CharacterEllipsis" Margin="0,1,0,0"/>
+          </StackPanel>
+          <StackPanel x:Name="LyricsPanel" Visibility="Collapsed" VerticalAlignment="Center">
+            <TextBlock x:Name="LyricNow" FontSize="14.5" FontWeight="SemiBold" TextWrapping="Wrap" MaxHeight="38"
+                       TextTrimming="CharacterEllipsis"/>
+            <TextBlock x:Name="LyricNext" FontSize="11.5" Foreground="{StaticResource Faint}" TextTrimming="CharacterEllipsis"
+                       Margin="0,2,0,0"/>
+          </StackPanel>
+        </Grid>
+        <c:PillSlider x:Name="Progress"/>
+        <Grid x:Name="Times">
+          <TextBlock x:Name="PosText" FontSize="11" Foreground="{StaticResource Faint}"/>
+          <TextBlock x:Name="DurText" FontSize="11" Foreground="{StaticResource Faint}" HorizontalAlignment="Right"/>
+        </Grid>
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,0,0,0">
+          <Button Style="{StaticResource IconButton}" Content="&#xE892;" Click="Prev_Click" ToolTip="Previous"/>
+          <Button x:Name="PlayBtn" Style="{StaticResource IconButton}" Content="&#xE768;" FontSize="22"
+                  Width="46" Height="46" Margin="10,0" Click="Play_Click"/>
+          <Button Style="{StaticResource IconButton}" Content="&#xE893;" Click="Next_Click" ToolTip="Next"/>
+        </StackPanel>
+      </StackPanel>
+    </Grid>
+  </Grid>
+</UserControl>

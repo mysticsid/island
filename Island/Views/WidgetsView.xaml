@@ -1,0 +1,181 @@
+<UserControl x:Class="Island.Views.WidgetsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Foreground="White">
+  <UserControl.Resources>
+    <Style x:Key="Card" TargetType="Border">
+      <Setter Property="Background" Value="{StaticResource Tile}"/>
+      <Setter Property="CornerRadius" Value="16"/>
+      <Setter Property="Width" Value="166"/>
+      <Setter Property="Margin" Value="0,0,8,0"/>
+      <Setter Property="Padding" Value="14,12"/>
+    </Style>
+    <Style x:Key="Kicker" TargetType="TextBlock">
+      <Setter Property="FontSize" Value="10.5"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="Foreground" Value="{StaticResource Faint}"/>
+    </Style>
+    <Style x:Key="Bar" TargetType="ProgressBar">
+      <Setter Property="Height" Value="5"/>
+      <Setter Property="Maximum" Value="100"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="ProgressBar">
+            <Grid>
+              <Border Background="#26FFFFFF" CornerRadius="2.5"/>
+              <Border x:Name="PART_Track"/>
+              <Border x:Name="PART_Indicator" HorizontalAlignment="Left" CornerRadius="2.5" Background="{TemplateBinding Foreground}"/>
+            </Grid>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+  </UserControl.Resources>
+
+  <ScrollViewer x:Name="Scroller" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled"
+                Focusable="False" PreviewMouseWheel="Scroller_Wheel">
+    <StackPanel Orientation="Horizontal">
+
+      <!-- Clock -->
+      <Border Style="{StaticResource Card}">
+        <Grid>
+          <StackPanel>
+            <TextBlock x:Name="DayText" Text="SUNDAY" Style="{StaticResource Kicker}" Foreground="#FF453A"/>
+            <TextBlock x:Name="DateText" Text="29 November" FontSize="13" FontWeight="SemiBold" Margin="0,2,0,0"/>
+          </StackPanel>
+          <StackPanel VerticalAlignment="Bottom">
+            <StackPanel Orientation="Horizontal">
+              <TextBlock x:Name="ClockText" Text="9:41" FontSize="40" FontWeight="SemiBold" Margin="-2,0,0,0"/>
+              <TextBlock x:Name="AmPmText" Text="AM" FontSize="13" Foreground="{StaticResource Sub}" VerticalAlignment="Bottom" Margin="5,0,0,9"/>
+            </StackPanel>
+            <TextBlock x:Name="WeekText" Text="Week 48" FontSize="11" Foreground="{StaticResource Sub}"/>
+          </StackPanel>
+        </Grid>
+      </Border>
+
+      <!-- World clock -->
+      <Border Style="{StaticResource Card}">
+        <StackPanel>
+          <TextBlock Text="WORLD CLOCK" Style="{StaticResource Kicker}"/>
+          <ItemsControl x:Name="WorldList" Margin="0,8,0,0">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate>
+                <Grid Margin="0,0,0,9">
+                  <StackPanel>
+                    <TextBlock Text="{Binding City}" FontSize="12.5" FontWeight="SemiBold"/>
+                    <TextBlock Text="{Binding Offset}" FontSize="10.5" Foreground="{StaticResource Sub}"/>
+                  </StackPanel>
+                  <TextBlock Text="{Binding Time}" FontSize="14" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,1,0,0"/>
+                </Grid>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </StackPanel>
+      </Border>
+
+      <!-- Weather -->
+      <Border Style="{StaticResource Card}" Background="#1F64B5FF">
+        <Grid>
+          <Grid x:Name="WeatherSetup">
+            <StackPanel>
+              <TextBlock Text="WEATHER" Style="{StaticResource Kicker}"/>
+              <TextBlock Text="Type your city" FontSize="13" FontWeight="SemiBold" Margin="0,6,0,0"/>
+              <TextBlock x:Name="WeatherHint" Text="Free Open-Meteo forecast. Only the city is sent." FontSize="10.5" Foreground="{StaticResource Sub}"
+                         TextWrapping="Wrap" Margin="0,2,0,0"/>
+            </StackPanel>
+            <TextBox x:Name="CityInput" Style="{StaticResource Input}" Tag="e.g. Delhi" VerticalAlignment="Bottom"
+                     KeyDown="CityInput_KeyDown"/>
+          </Grid>
+          <Grid x:Name="WeatherNow" Visibility="Collapsed">
+            <StackPanel>
+              <Button x:Name="CityName" Style="{StaticResource TextButton}" Content="Delhi" Padding="0" HorizontalAlignment="Left"
+                      FontSize="13" FontWeight="SemiBold" Click="CityName_Click" ToolTip="Change city"/>
+              <TextBlock x:Name="TempText" Text="--°" FontSize="38" FontWeight="Light" Margin="-2,0,0,0"/>
+            </StackPanel>
+            <TextBlock x:Name="WeatherGlyph" FontFamily="{StaticResource Icons}" FontSize="24" HorizontalAlignment="Right"
+                       VerticalAlignment="Top" Margin="0,2,0,0"/>
+            <StackPanel VerticalAlignment="Bottom">
+              <TextBlock x:Name="CondText" Text="—" FontSize="12" FontWeight="SemiBold"/>
+              <TextBlock x:Name="HiLoText" FontSize="11" Foreground="{StaticResource Sub}"/>
+            </StackPanel>
+          </Grid>
+        </Grid>
+      </Border>
+
+      <!-- System -->
+      <Border Style="{StaticResource Card}">
+        <StackPanel>
+          <TextBlock Text="THIS PC" Style="{StaticResource Kicker}"/>
+          <Grid Margin="0,9,0,0">
+            <TextBlock Text="CPU" FontSize="11.5"/>
+            <TextBlock x:Name="CpuText" FontSize="11.5" Foreground="{StaticResource Sub}" HorizontalAlignment="Right"/>
+          </Grid>
+          <ProgressBar x:Name="CpuBar" Style="{StaticResource Bar}" Foreground="#0A84FF" Margin="0,4,0,0"/>
+          <Grid Margin="0,9,0,0">
+            <TextBlock Text="Memory" FontSize="11.5"/>
+            <TextBlock x:Name="MemText" FontSize="11.5" Foreground="{StaticResource Sub}" HorizontalAlignment="Right"/>
+          </Grid>
+          <ProgressBar x:Name="MemBar" Style="{StaticResource Bar}" Foreground="#BF5AF2" Margin="0,4,0,0"/>
+          <Grid Margin="0,9,0,0">
+            <TextBlock x:Name="ThirdLabel" Text="Disk C:" FontSize="11.5"/>
+            <TextBlock x:Name="ThirdText" FontSize="11.5" Foreground="{StaticResource Sub}" HorizontalAlignment="Right"/>
+          </Grid>
+          <ProgressBar x:Name="ThirdBar" Style="{StaticResource Bar}" Foreground="#30D158" Margin="0,4,0,0"/>
+        </StackPanel>
+      </Border>
+
+      <!-- To-do -->
+      <Border Style="{StaticResource Card}" Width="190">
+        <Grid>
+          <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+          </Grid.RowDefinitions>
+          <!-- Fixed height: "Clear done" appearing mustn't push the list down under your cursor -->
+          <Grid Height="16">
+            <TextBlock Text="TO-DO" Style="{StaticResource Kicker}"/>
+            <Button x:Name="ClearDoneBtn" Style="{StaticResource TextButton}" Content="Clear done" Padding="0" FontSize="10.5"
+                    HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,-10,0,-10" Click="ClearDone_Click"/>
+          </Grid>
+          <TextBlock x:Name="TodoEmpty" Grid.Row="1" Text="All clear. Type a task below." FontSize="11.5"
+                     Foreground="{StaticResource Sub}" VerticalAlignment="Center" TextWrapping="Wrap"/>
+          <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Hidden" Focusable="False" Margin="0,6,0,6">
+            <ItemsControl x:Name="TodoList">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                  <CheckBox Style="{StaticResource Check}" IsChecked="{Binding Done}" Margin="0,0,0,6">
+                    <TextBlock x:Name="t" Text="{Binding Text}" FontSize="12" TextTrimming="CharacterEllipsis" MaxWidth="135"/>
+                  </CheckBox>
+                  <DataTemplate.Triggers>
+                    <DataTrigger Binding="{Binding Done}" Value="True">
+                      <Setter TargetName="t" Property="TextDecorations" Value="Strikethrough"/>
+                      <Setter TargetName="t" Property="Opacity" Value="0.5"/>
+                    </DataTrigger>
+                  </DataTemplate.Triggers>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </ScrollViewer>
+          <TextBox x:Name="TodoInput" Grid.Row="2" Style="{StaticResource Input}" Tag="Add a task, press Enter"
+                   KeyDown="TodoInput_KeyDown"/>
+        </Grid>
+      </Border>
+
+      <!-- Photos -->
+      <Border x:Name="PhotoCard" Style="{StaticResource Card}" Padding="0" Margin="0" Cursor="Hand"
+              MouseLeftButtonUp="Photo_Click" ClipToBounds="True">
+        <Grid>
+          <Border x:Name="PhotoImage" CornerRadius="16"/>
+          <StackPanel x:Name="PhotoEmpty" VerticalAlignment="Center" HorizontalAlignment="Center">
+            <TextBlock Text="&#xEB9F;" FontFamily="{StaticResource Icons}" FontSize="22" Foreground="{StaticResource Faint}"
+                       HorizontalAlignment="Center"/>
+            <TextBlock Text="Photos" FontSize="12.5" FontWeight="SemiBold" HorizontalAlignment="Center" Margin="0,6,0,0"/>
+            <TextBlock Text="Click to pick a folder" FontSize="11" Foreground="{StaticResource Sub}" HorizontalAlignment="Center"/>
+          </StackPanel>
+        </Grid>
+      </Border>
+
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

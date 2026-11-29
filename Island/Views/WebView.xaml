@@ -1,0 +1,19 @@
+<UserControl x:Class="Island.Views.WebTabView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Foreground="White">
+  <Grid>
+    <Grid.RowDefinitions>
+      <RowDefinition Height="28"/>
+      <RowDefinition Height="12"/>
+      <RowDefinition Height="*"/>
+    </Grid.RowDefinitions>
+    <Grid>
+      <TextBox x:Name="Search" Style="{StaticResource Input}" Tag="Search the web or type a link, press Enter" Padding="32,0,12,0"
+               KeyDown="Search_KeyDown"/>
+      <TextBlock Text="&#xE774;" FontFamily="{StaticResource Icons}" FontSize="12" Foreground="{StaticResource Sub}"
+                 VerticalAlignment="Center" Margin="12,0,0,0" IsHitTestVisible="False"/>
+    </Grid>
+    <WrapPanel x:Name="Sites" Grid.Row="2"/>
+  </Grid>
+</UserControl>

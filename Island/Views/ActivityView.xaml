@@ -1,0 +1,88 @@
+<UserControl x:Class="Island.Views.ActivityView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Foreground="White">
+  <Grid>
+    <Grid.ColumnDefinitions>
+      <ColumnDefinition Width="230"/>
+      <ColumnDefinition Width="14"/>
+      <ColumnDefinition/>
+    </Grid.ColumnDefinitions>
+
+    <!-- AI agents -->
+    <Grid>
+      <Grid.RowDefinitions>
+        <RowDefinition Height="20"/>
+        <RowDefinition Height="*"/>
+      </Grid.RowDefinitions>
+      <TextBlock Text="AI AGENTS" FontSize="10.5" FontWeight="SemiBold" Foreground="{StaticResource Faint}"/>
+      <TextBlock x:Name="AgentsEmpty" Grid.Row="1" TextWrapping="Wrap" FontSize="11.5" Foreground="{StaticResource Sub}"
+                 VerticalAlignment="Center" TextAlignment="Center" Margin="8,0"
+                 Text="When Claude Code or Codex is working, it shows here, and the island tells you when it's done or needs you."/>
+      <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Hidden" Focusable="False">
+        <ItemsControl x:Name="Agents">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate>
+              <Grid Height="40" Margin="0,0,0,5" Cursor="Hand" ToolTip="Open the app" MouseLeftButtonUp="Agent_Click">
+                <Border CornerRadius="10" Background="{StaticResource Tile}"/>
+                <Ellipse Width="8" Height="8" Fill="{Binding Dot}" HorizontalAlignment="Left" Margin="11,0,0,0"/>
+                <StackPanel Margin="27,0,8,0" VerticalAlignment="Center">
+                  <TextBlock Text="{Binding Name}" FontSize="12" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                  <TextBlock Text="{Binding Detail}" FontSize="10.5" Foreground="{StaticResource Sub}" TextTrimming="CharacterEllipsis"/>
+                </StackPanel>
+              </Grid>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </ScrollViewer>
+    </Grid>
+
+    <!-- Notifications -->
+    <Grid Grid.Column="2">
+      <Grid.RowDefinitions>
+        <RowDefinition Height="20"/>
+        <RowDefinition Height="*"/>
+      </Grid.RowDefinitions>
+      <TextBlock Text="NOTIFICATIONS" FontSize="10.5" FontWeight="SemiBold" Foreground="{StaticResource Faint}"/>
+      <!-- A plain text link, so it lines up with the NOTIFICATIONS heading instead of being clipped by the row -->
+      <TextBlock x:Name="ClearBtn" Text="Clear" FontSize="10.5" FontWeight="SemiBold" Foreground="{StaticResource Sub}"
+                 HorizontalAlignment="Right" VerticalAlignment="Top" Cursor="Hand" MouseLeftButtonUp="Clear_Click">
+        <TextBlock.Style>
+          <Style TargetType="TextBlock">
+            <Style.Triggers>
+              <Trigger Property="IsMouseOver" Value="True"><Setter Property="TextDecorations" Value="Underline"/></Trigger>
+            </Style.Triggers>
+          </Style>
+        </TextBlock.Style>
+      </TextBlock>
+      <TextBlock x:Name="NotifEmpty" Grid.Row="1" TextWrapping="Wrap" FontSize="11.5" Foreground="{StaticResource Sub}"
+                 VerticalAlignment="Center" TextAlignment="Center" Margin="8,0"
+                 Text="New WhatsApp, mail and other Windows notifications pop out of the island and stay listed here until Island closes (nothing is saved to disk)."/>
+      <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Hidden" Focusable="False">
+        <ItemsControl x:Name="Notifs">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate>
+              <Grid Margin="0,0,0,5" MinHeight="40" Cursor="Hand" ToolTip="Open the app" MouseLeftButtonUp="Notif_Click">
+                <Border CornerRadius="10" Background="{StaticResource Tile}"/>
+                <!-- Letter badge; the app's own icon covers it when Windows provides one -->
+                <Border Width="20" Height="20" CornerRadius="6" Background="#330A84FF" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="9,10,0,0">
+                  <TextBlock Text="{Binding Initial}" FontSize="10.5" FontWeight="SemiBold" Foreground="#FF6CB4FF"
+                             HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                </Border>
+                <Image Source="{Binding Icon}" Width="20" Height="20" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="9,10,0,0"/>
+                <StackPanel Margin="37,6,10,6">
+                  <Grid>
+                    <TextBlock Text="{Binding Title}" FontSize="12" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" Margin="0,0,52,0"/>
+                    <TextBlock Text="{Binding TimeText}" FontSize="10" Foreground="{StaticResource Faint}" HorizontalAlignment="Right"/>
+                  </Grid>
+                  <TextBlock Text="{Binding Body}" FontSize="11" Foreground="{StaticResource Sub}" TextTrimming="CharacterEllipsis"/>
+                  <TextBlock Text="{Binding App}" FontSize="10" Foreground="{StaticResource Faint}"/>
+                </StackPanel>
+              </Grid>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </ScrollViewer>
+    </Grid>
+  </Grid>
+</UserControl>

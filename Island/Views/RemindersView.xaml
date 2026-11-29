@@ -1,0 +1,70 @@
+<UserControl x:Class="Island.Views.RemindersView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Foreground="White">
+  <UserControl.Resources>
+    <BooleanToVisibilityConverter x:Key="Vis"/>
+  </UserControl.Resources>
+  <Grid>
+    <Grid.RowDefinitions>
+      <RowDefinition Height="28"/>
+      <RowDefinition Height="22"/>
+      <RowDefinition Height="*"/>
+    </Grid.RowDefinitions>
+
+    <Grid>
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition/>
+        <ColumnDefinition Width="Auto"/>
+      </Grid.ColumnDefinitions>
+      <TextBox x:Name="Input" Style="{StaticResource Input}"
+               Tag="Remind me to…  e.g. call mom at 6pm · stretch every day 4pm · in 20 min"
+               KeyDown="Input_KeyDown" TextChanged="Input_TextChanged"/>
+      <Button x:Name="AddBtn" Grid.Column="1" Style="{StaticResource PrimaryButton}" Content="Add" Margin="8,0,0,0"
+              Click="Add_Click" IsEnabled="False"/>
+    </Grid>
+
+    <TextBlock x:Name="Preview" Grid.Row="1" FontSize="11" Foreground="{StaticResource Sub}" Margin="12,4,0,0"
+               TextTrimming="CharacterEllipsis"/>
+
+    <Grid Grid.Row="2">
+      <StackPanel x:Name="Empty" VerticalAlignment="Center" HorizontalAlignment="Center">
+        <TextBlock Text="&#xEA8F;" FontFamily="{StaticResource Icons}" FontSize="22" Foreground="{StaticResource Faint}"
+                   HorizontalAlignment="Center"/>
+        <TextBlock Text="No reminders yet" FontSize="12.5" FontWeight="SemiBold" HorizontalAlignment="Center" Margin="0,6,0,0"/>
+        <TextBlock Text="They pop out of the island when it's time, even over games" FontSize="11"
+                   Foreground="{StaticResource Sub}" HorizontalAlignment="Center" Margin="0,2,0,0"/>
+      </StackPanel>
+
+      <ScrollViewer x:Name="ListScroll" VerticalScrollBarVisibility="Hidden" Focusable="False">
+        <ItemsControl x:Name="List">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate>
+              <Grid x:Name="row" Height="32" Margin="0,0,0,5">
+                <Border CornerRadius="10" Background="{StaticResource Tile}"/>
+                <Grid Margin="12,0,6,0">
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
+                  </Grid.ColumnDefinitions>
+                  <TextBlock Text="{Binding Text}" FontSize="12.5" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                  <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="10,0">
+                    <TextBlock Text="&#xE8EE;" FontFamily="{StaticResource Icons}" FontSize="10" Foreground="#FF9F0A"
+                               VerticalAlignment="Center" Margin="0,0,5,0" ToolTip="{Binding RepeatText}"
+                               Visibility="{Binding Repeats, Converter={StaticResource Vis}}"/>
+                    <TextBlock Text="{Binding WhenText}" FontSize="11.5" Foreground="{StaticResource Sub}" VerticalAlignment="Center"/>
+                  </StackPanel>
+                  <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button Style="{StaticResource MiniButton}" Content="&#xE73E;" Click="Done_Click" ToolTip="Done"/>
+                    <Button Style="{StaticResource MiniButton}" Content="&#xE711;" Click="Delete_Click" ToolTip="Delete"/>
+                  </StackPanel>
+                </Grid>
+              </Grid>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </ScrollViewer>
+    </Grid>
+  </Grid>
+</UserControl>

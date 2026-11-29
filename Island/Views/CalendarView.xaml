@@ -1,0 +1,85 @@
+<UserControl x:Class="Island.Views.CalendarView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Foreground="White">
+  <Grid>
+    <Grid.ColumnDefinitions>
+      <ColumnDefinition Width="224"/>
+      <ColumnDefinition Width="18"/>
+      <ColumnDefinition/>
+    </Grid.ColumnDefinitions>
+
+    <!-- Month grid -->
+    <Grid>
+      <Grid.RowDefinitions>
+        <RowDefinition Height="24"/>
+        <RowDefinition Height="16"/>
+        <RowDefinition Height="*"/>
+      </Grid.RowDefinitions>
+      <Grid>
+        <TextBlock x:Name="MonthTitle" Text="November 2026" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center"
+                   Margin="4,0,0,0"/>
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+          <Button x:Name="PrevBtn" Style="{StaticResource IconButton}" Width="24" Height="24" FontSize="10" Content="&#xE76B;" Click="Prev_Click" ToolTip="Previous month"/>
+          <Button x:Name="NextBtn" Style="{StaticResource IconButton}" Width="24" Height="24" FontSize="10" Content="&#xE76C;" Click="Next_Click" ToolTip="Next month"/>
+        </StackPanel>
+      </Grid>
+      <UniformGrid x:Name="WeekHeader" Grid.Row="1" Columns="7"/>
+      <UniformGrid x:Name="Days" Grid.Row="2" Columns="7" Rows="6"/>
+    </Grid>
+
+    <!-- Agenda -->
+    <Grid Grid.Column="2">
+      <Grid.RowDefinitions>
+        <RowDefinition Height="24"/>
+        <RowDefinition Height="*"/>
+        <RowDefinition Height="Auto"/>
+      </Grid.RowDefinitions>
+      <Grid>
+        <TextBlock x:Name="AgendaTitle" Text="Today" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center"/>
+        <Button x:Name="TodayBtn" Style="{StaticResource TextButton}" Content="Today" HorizontalAlignment="Right"
+                Click="Today_Click" Padding="6,0"/>
+      </Grid>
+
+      <TextBlock x:Name="AgendaEmpty" Grid.Row="1" Text="Nothing planned" FontSize="12" Foreground="{StaticResource Sub}"
+                 HorizontalAlignment="Center" VerticalAlignment="Center"/>
+      <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Hidden" Focusable="False" Margin="0,4,0,4">
+        <ItemsControl x:Name="Agenda">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate>
+              <Grid Height="30" Margin="0,0,0,4">
+                <Border CornerRadius="9" Background="{StaticResource Tile}"/>
+                <Rectangle Width="3" RadiusX="1.5" RadiusY="1.5" Fill="{Binding Color}" HorizontalAlignment="Left" Margin="7,7,0,7"/>
+                <Grid Margin="18,0,10,0">
+                  <TextBlock Text="{Binding Title}" FontSize="12" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                             Margin="0,0,64,0"/>
+                  <TextBlock Text="{Binding Time}" FontSize="11" Foreground="{StaticResource Sub}" HorizontalAlignment="Right"
+                             VerticalAlignment="Center"/>
+                </Grid>
+              </Grid>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </ScrollViewer>
+
+      <!-- Connect / status line -->
+      <Grid Grid.Row="2">
+        <Grid x:Name="ConnectRow" Visibility="Collapsed">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition/>
+            <ColumnDefinition Width="Auto"/>
+          </Grid.ColumnDefinitions>
+          <TextBox x:Name="UrlInput" Style="{StaticResource Input}" Tag="Paste your calendar's secret iCal (.ics) link"
+                   KeyDown="UrlInput_KeyDown"/>
+          <Button Grid.Column="1" Style="{StaticResource TextButton}" Content="Cancel" Margin="4,0,0,0" Click="CancelConnect_Click"/>
+        </Grid>
+        <Grid x:Name="StatusRow">
+          <TextBlock x:Name="CalStatus" FontSize="11" Foreground="{StaticResource Faint}" VerticalAlignment="Center"
+                     TextTrimming="CharacterEllipsis" Margin="2,0,90,0"/>
+          <Button x:Name="ConnectBtn" Style="{StaticResource TextButton}" Content="Connect calendar" HorizontalAlignment="Right"
+                  Click="Connect_Click" Padding="6,0"/>
+        </Grid>
+      </Grid>
+    </Grid>
+  </Grid>
+</UserControl>

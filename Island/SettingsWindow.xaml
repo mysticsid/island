@@ -1,0 +1,265 @@
+<ui:FluentWindow x:Class="Island.SettingsWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+        Title="Island settings" Width="640" Height="780" MinWidth="540" MinHeight="520"
+        WindowStartupLocation="CenterScreen"
+        ExtendsContentIntoTitleBar="True" WindowBackdropType="Mica" WindowCornerPreference="Round"
+        Style="{DynamicResource {x:Type ui:FluentWindow}}">
+  <!-- WPF UI (Windows 11 Fluent controls) is loaded for this window only, so the island keeps its own look -->
+  <ui:FluentWindow.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ui:ThemesDictionary Theme="Dark"/>
+        <ui:ControlsDictionary/>
+      </ResourceDictionary.MergedDictionaries>
+      <Style x:Key="Section" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="14"/>
+        <Setter Property="FontWeight" Value="SemiBold"/>
+        <Setter Property="Margin" Value="2,26,0,8"/>
+        <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}"/>
+      </Style>
+      <Style x:Key="Title" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="14"/>
+        <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}"/>
+      </Style>
+      <Style x:Key="Desc" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="12"/>
+        <Setter Property="Margin" Value="0,2,0,0"/>
+        <Setter Property="TextWrapping" Value="Wrap"/>
+        <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}"/>
+      </Style>
+    </ResourceDictionary>
+  </ui:FluentWindow.Resources>
+
+  <Grid>
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto"/>
+      <RowDefinition Height="*"/>
+    </Grid.RowDefinitions>
+    <ui:TitleBar Title="Island settings" ShowMaximize="False"/>
+
+    <ui:DynamicScrollViewer Grid.Row="1" Padding="28,4,28,28">
+      <StackPanel>
+        <!-- Header -->
+        <Grid Margin="0,8,0,0">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="Auto"/>
+            <ColumnDefinition/>
+          </Grid.ColumnDefinitions>
+          <Image x:Name="AppIcon" Width="52" Height="52" Margin="0,0,16,0" RenderOptions.BitmapScalingMode="HighQuality"/>
+          <StackPanel Grid.Column="1" VerticalAlignment="Center">
+            <TextBlock Text="Island" FontSize="28" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
+            <TextBlock Text="Your dynamic island for Windows. Changes apply instantly and are saved on D:." Style="{StaticResource Desc}"/>
+          </StackPanel>
+        </Grid>
+
+        <!-- Look -->
+        <TextBlock Text="Look" Style="{StaticResource Section}"/>
+        <ui:CardControl Margin="0,0,0,4" Icon="{ui:SymbolIcon WindowNew24}">
+          <ui:CardControl.Header>
+            <StackPanel>
+              <TextBlock Text="Shape" Style="{StaticResource Title}"/>
+              <TextBlock Text="A floating pill, or a notch joined to the top of the screen" Style="{StaticResource Desc}"/>
+            </StackPanel>
+          </ui:CardControl.Header>
+          <ComboBox x:Name="ShapeBox" SelectionChanged="Changed" MinWidth="190">
+            <ComboBoxItem Content="Floating island"/>
+            <ComboBoxItem Content="Notch"/>
+          </ComboBox>
+        </ui:CardControl>
+        <ui:CardControl Margin="0,0,0,4" Icon="{ui:SymbolIcon PaintBrush24}">
+          <ui:CardControl.Header>
+            <StackPanel>
+              <TextBlock Text="Style" Style="{StaticResource Title}"/>
+              <TextBlock Text="Liquid glass bends what's behind the island at its edges; frosted glass blurs it. Both work on the notch or the floating island, and hide the island from screenshots and screen sharing (Windows needs that to see behind it). Album colour takes the tint of the song's artwork." Style="{StaticResource Desc}"/>
+            </StackPanel>
+          </ui:CardControl.Header>
+          <ComboBox x:Name="ThemeBox" SelectionChanged="Changed" MinWidth="190">
+            <ComboBoxItem Content="Black"/>
+            <ComboBoxItem Content="Liquid glass"/>
+            <ComboBoxItem Content="Frosted glass"/>
+            <ComboBoxItem Content="Album colour"/>
+          </ComboBox>
+        </ui:CardControl>
+        <ui:CardControl Margin="0,0,0,4" Icon="{ui:SymbolIcon ResizeLarge24}">
+          <ui:CardControl.Header>
+            <StackPanel>
+              <TextBlock Text="Size" Style="{StaticResource Title}"/>
+              <TextBlock Text="How big the island and its card are" Style="{StaticResource Desc}"/>
+            </StackPanel>
+          </ui:CardControl.Header>
+          <ComboBox x:Name="SizeBox" SelectionChanged="Changed" MinWidth="190">
+            <ComboBoxItem Content="Small"/>
+            <ComboBoxItem Content="Normal"/>
+            <ComboBoxItem Content="Large"/>
+          </ComboBox>
+        </ui:CardControl>
+        <ui:CardControl Margin="0,0,0,4" Icon="{ui:SymbolIcon ArrowMove24}">
+          <ui:CardControl.Header>
+            <StackPanel>
+              <TextBlock Text="Position" Style="{StaticResource Title}"/>
+              <TextBlock x:Name="OffsetText" Style="{StaticResource Desc}"/>
+            </StackPanel>
+          </ui:CardControl.Header>
+          <StackPanel Orientation="Horizontal">
+            <ui:Button Icon="{ui:SymbolIcon ChevronLeft24}" Content="Left" Click="Left_Click"/>
+            <ui:Button Content="Centre" Margin="6,0" Click="Centre_Click"/>
+            <ui:Button Icon="{ui:SymbolIcon ChevronRight24}" Content="Right" Click="Right_Click"/>
+          </StackPanel>
+        </ui:CardControl>
+
+        <!-- Tabs -->
+        <TextBlock Text="Tabs" Style="{StaticResource Section}"/>
+        <ui:CardExpander Icon="{ui:SymbolIcon Tabs24}" IsExpanded="False">
+          <ui:CardExpander.Header>
+            <StackPanel>
+              <TextBlock Text="Tabs on the island" Style="{StaticResource Title}"/>
+              <TextBlock Text="Switch off the ones you don't use and set their order" Style="{StaticResource Desc}"/>
+            </StackPanel>
+          </ui:CardExpander.Header>
+          <ItemsControl x:Name="TabList">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate>
+                <Grid Margin="0,3">
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition/>
+                    <ColumnDefinition Width="Auto"/>
+                  </Grid.ColumnDefinitions>
+                  <ui:ToggleSwitch IsChecked="{Binding Visible}" Click="TabVisible_Click" VerticalAlignment="Center"
+                                   AutomationProperties.Name="{Binding Name}"/>
+                  <TextBlock Grid.Column="1" Text="{Binding Name}" Margin="12,0,0,0" VerticalAlignment="Center" Style="{StaticResource Title}"/>
+                  <StackPanel Grid.Column="2" Orientation="Horizontal">
+                    <ui:Button Appearance="Transparent" Icon="{ui:SymbolIcon ChevronUp24}" Click="Up_Click" ToolTip="Move up" Padding="8,6"/>
+                    <ui:Button Appearance="Transparent" Icon="{ui:SymbolIcon ChevronDown24}" Click="Down_Click" ToolTip="Move down" Padding="8,6"/>
+                  </StackPanel>
+                </Grid>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </ui:CardExpander>
+
+        <!-- Features -->
+        <TextBlock Text="Features" Style="{StaticResource Section}"/>
+        <ui:CardControl Margin="0,0,0,4" Icon="{ui:SymbolIcon AlertOn24}">
+          <ui:CardControl.Header>
+            <StackPanel>
+              <TextBlock Text="Notifications" Style="{StaticResource Title}"/>
+              <TextBlock Text="WhatsApp, mail and other Windows notifications pop out of the island" Style="{StaticResource Desc}"/>
+            </StackPanel>
+          </ui:CardControl.Header>
+          <ui:ToggleSwitch x:Name="OptNotif" Click="Changed"/>
+        </ui:CardControl>
+        <ui:CardControl Margin="0,0,0,4" Icon="{ui:SymbolIcon Bot24}">
+          <ui:CardControl.Header>
+            <StackPanel>
+              <TextBlock Text="AI agent status" Style="{StaticResource Title}"/>
+              <TextBlock Text="Shows when Claude Code or Codex is working, finished, or may need you" Style="{StaticResource Desc}"/>
+            </StackPanel>
+          </ui:CardControl.Header>
+          <ui:ToggleSwitch x:Name="OptAgents" Click="Changed"/>
+        </ui:CardControl>
+        <ui:CardControl Margin="0,0,0,4" Icon="{ui:SymbolIcon PanelTopContract20}">
+          <ui:CardControl.Header>
+            <StackPanel>
+              <TextBlock Text="Tuck away over full-size windows" Style="{StaticResource Title}"/>
+              <TextBlock Text="Becomes a thin line so browser tabs aren't covered. Point at the line to bring it back" Style="{StaticResource Desc}"/>
+            </StackPanel>
+          </ui:CardControl.Header>
+          <ui:ToggleSwitch x:Name="OptTuck" Click="Changed" AutomationProperties.Name="Tuck away over full-size windows"/>
+        </ui:CardControl>
+        <ui:CardControl Margin="0,0,0,4" Icon="{ui:SymbolIcon PanelTopExpand20}">
+          <ui:CardControl.Header>
+            <StackPanel>
+              <TextBlock Text="Keep space at the top (Mac style)" Style="{StaticResource Title}"/>
+              <TextBlock Text="Windows and browser tabs start below the island instead of hiding under it" Style="{StaticResource Desc}"/>
+            </StackPanel>
+          </ui:CardControl.Header>
+          <ui:ToggleSwitch x:Name="OptReserve" Click="Changed" AutomationProperties.Name="Keep space at the top"/>
+        </ui:CardControl>
+        <ui:CardControl Margin="0,0,0,4" Icon="{ui:SymbolIcon MusicNote224}">
+          <ui:CardControl.Header>
+            <StackPanel>
+              <TextBlock Text="Lyrics on the closed island" Style="{StaticResource Title}"/>
+              <TextBlock Text="The current line follows the song (turn lyrics on in the Music tab)" Style="{StaticResource Desc}"/>
+            </StackPanel>
+          </ui:CardControl.Header>
+          <ui:ToggleSwitch x:Name="OptLyrics" Click="Changed"/>
+        </ui:CardControl>
+        <ui:CardControl Margin="0,0,0,4" Icon="{ui:SymbolIcon Games24}">
+          <ui:CardControl.Header>
+            <StackPanel>
+              <TextBlock Text="Game stats" Style="{StaticResource Title}"/>
+              <TextBlock Text="CPU, GPU and RAM strip while a full-screen game runs" Style="{StaticResource Desc}"/>
+            </StackPanel>
+          </ui:CardControl.Header>
+          <ui:ToggleSwitch x:Name="OptGame" Click="Changed"/>
+        </ui:CardControl>
+        <ui:CardControl Margin="0,0,0,4" Icon="{ui:SymbolIcon AppsList24}">
+          <ui:CardControl.Header>
+            <StackPanel>
+              <TextBlock Text="Dock" Style="{StaticResource Title}"/>
+              <TextBlock Text="Rest the mouse at the bottom centre of the screen for pinned and open apps" Style="{StaticResource Desc}"/>
+            </StackPanel>
+          </ui:CardControl.Header>
+          <ui:ToggleSwitch x:Name="OptDock" Click="Changed"/>
+        </ui:CardControl>
+        <ui:CardControl Margin="0,0,0,4" Icon="{ui:SymbolIcon Rocket24}">
+          <ui:CardControl.Header>
+            <StackPanel>
+              <TextBlock Text="Start with Windows" Style="{StaticResource Title}"/>
+              <TextBlock Text="Island opens by itself when you sign in" Style="{StaticResource Desc}"/>
+            </StackPanel>
+          </ui:CardControl.Header>
+          <ui:ToggleSwitch x:Name="OptStartup" Click="Changed"/>
+        </ui:CardControl>
+
+        <!-- Wallpaper -->
+        <TextBlock Text="Video wallpaper" Style="{StaticResource Section}"/>
+        <ui:CardControl Margin="0,0,0,4" Icon="{ui:SymbolIcon VideoClip24}">
+          <ui:CardControl.Header>
+            <StackPanel>
+              <TextBlock x:Name="VideoName" Text="No video chosen" Style="{StaticResource Title}" TextTrimming="CharacterEllipsis"/>
+              <TextBlock Text="Plays silently behind your desktop; pauses during full-screen apps and games" Style="{StaticResource Desc}"/>
+            </StackPanel>
+          </ui:CardControl.Header>
+          <StackPanel Orientation="Horizontal">
+            <ui:Button Content="Choose video…" Icon="{ui:SymbolIcon FolderOpen24}" Click="ChooseVideo_Click"/>
+            <ui:Button x:Name="VideoToggle" Appearance="Primary" Content="Turn on" Margin="8,0,0,0" Click="VideoToggle_Click"/>
+          </StackPanel>
+        </ui:CardControl>
+
+        <!-- App -->
+        <TextBlock Text="App" Style="{StaticResource Section}"/>
+        <ui:CardControl Margin="0,0,0,4" Icon="{ui:SymbolIcon Pin24}">
+          <ui:CardControl.Header>
+            <StackPanel>
+              <TextBlock Text="Start menu shortcut" Style="{StaticResource Title}"/>
+              <TextBlock Text="Windows keeps Start menu shortcuts on C: (a 1 KB file), so it's only added if you ask" Style="{StaticResource Desc}"/>
+            </StackPanel>
+          </ui:CardControl.Header>
+          <ui:Button x:Name="StartMenuBtn" Click="StartMenu_Click"/>
+        </ui:CardControl>
+        <ui:CardControl Margin="0,0,0,4" Icon="{ui:SymbolIcon FolderLink24}">
+          <ui:CardControl.Header>
+            <StackPanel>
+              <TextBlock Text="Data folder" Style="{StaticResource Title}"/>
+              <TextBlock x:Name="Version" Style="{StaticResource Desc}"/>
+            </StackPanel>
+          </ui:CardControl.Header>
+          <ui:Button Content="Open" Click="Data_Click"/>
+        </ui:CardControl>
+        <ui:CardControl Margin="0,0,0,4" Icon="{ui:SymbolIcon ArrowSync24}">
+          <ui:CardControl.Header>
+            <StackPanel>
+              <TextBlock Text="Updates" Style="{StaticResource Title}"/>
+              <TextBlock x:Name="UpdateText" Style="{StaticResource Desc}"/>
+            </StackPanel>
+          </ui:CardControl.Header>
+          <ui:Button x:Name="UpdateBtn" Content="Check now" Click="Update_Click"/>
+        </ui:CardControl>
+      </StackPanel>
+    </ui:DynamicScrollViewer>
+  </Grid>
+</ui:FluentWindow>

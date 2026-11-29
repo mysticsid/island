@@ -458,10 +458,66 @@ public sealed class DockWindow : Window
 
     static readonly string[] Droppable = { ".exe", ".lnk", ".url", ".appref-ms", ".bat", ".cmd", ".msc" };
 
-    static string[] DroppedApps(DragEventArgs e) =>
-        e.Data.GetData(DataFormats.FileDrop) is string[] paths
-            ? paths.Where(p => File.Exists(p) && Droppable.Contains(Path.GetExtension(p).ToLowerInvariant())).ToArray()
-            : Array.Empty<string>();
+    /// <summary>
+    /// What was dragged, as bar entries: a file path (program, shortcut) or a Start-menu app's name. Apps dragged out of
+    /// the Start menu (Store apps like Slack have no file at all) arrive as shell items, not files, so both are read.
+    /// </summary>
+    string[] DroppedApps(DragEventArgs e)
+    {
+        var found = new List<string>();
+        try
+        {
+            if (e.Data.GetDataPresent(DataFormats.FileDrop) && e.Data.GetData(DataFormats.FileDrop) is string[] paths)
+                found.AddRange(paths.Where(p => File.Exists(p) && Droppable.Contains(Path.GetExtension(p).ToLowerInvariant())));
+            if (found.Count == 0 && e.Data.GetDataPresent("Shell IDList Array") && e.Data.GetData("Shell IDList Array") is MemoryStream ms)
+                found.AddRange(ShellItems(ms.ToArray()));
+        }
+        catch (Exception ex) { App.Log(ex); }
+        return found.Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+    }
+
+    const string AppsFolderId = "4234D49B-0245-4DF3-B780-3893943456E1"; // shell:AppsFolder (Start menu "All apps")
+
+    IEnumerable<string> ShellItems(byte[] cida)
+    {
+        var result = new List<string>();
+        if (cida.Length < 8) return result;
+        var pin = System.Runtime.InteropServices.GCHandle.Alloc(cida, System.Runtime.InteropServices.GCHandleType.Pinned);
+        try
+        {
+            IntPtr b = pin.AddrOfPinnedObject();
+            int count = BitConverter.ToInt32(cida, 0);
+            IntPtr parent = b + BitConverter.ToInt32(cida, 4);
+            for (int i = 0; i < count && 8 + i * 4 + 4 <= cida.Length; i++)
+            {
+                IntPtr full = ILCombine(parent, b + BitConverter.ToInt32(cida, 8 + i * 4));
+                if (full == IntPtr.Zero) continue;
+                try
+                {
+                    string file = ShellName(full, 0x80058000 /* SIGDN_FILESYSPATH */);
+                    if (file.Length > 0 && File.Exists(file) && Droppable.Contains(Path.GetExtension(file).ToLowerInvariant())) { result.Add(file); continue; }
+                    // A Start-menu app: its shell name is the same id Island's app list uses (e.g. "...slackdesktop_...!Slack").
+                    string id = ShellName(full, 0x80018001 /* SIGDN_PARENTRELATIVEPARSING */);
+                    string abs = ShellName(full, 0x80028000 /* SIGDN_DESKTOPABSOLUTEPARSING */);
+                    var app = _hub.Apps.All.FirstOrDefault(a => a.Path.Equals(id, StringComparison.OrdinalIgnoreCase) || a.Path.Equals(abs, StringComparison.OrdinalIgnoreCase));
+                    if (app != null) result.Add(app.Name);
+                }
+                finally { ILFree(full); }
+            }
+        }
+        finally { pin.Free(); }
+        return result;
+    }
+
+    static string ShellName(IntPtr pidl, uint sigdn)
+    {
+        if (SHGetNameFromIDList(pidl, sigdn, out IntPtr p) != 0 || p == IntPtr.Zero) return "";
+        try { return Marshal.PtrToStringUni(p) ?? ""; } finally { Marshal.FreeCoTaskMem(p); }
+    }
+
+    [DllImport("shell32.dll")] static extern IntPtr ILCombine(IntPtr a, IntPtr b);
+    [DllImport("shell32.dll")] static extern void ILFree(IntPtr p);
+    [DllImport("shell32.dll")] static extern int SHGetNameFromIDList(IntPtr pidl, uint sigdn, out IntPtr name);
 
     void Bar_DragOver(object sender, DragEventArgs e)
     {
@@ -477,7 +533,8 @@ public sealed class DockWindow : Window
         var s = _hub.Settings;
         foreach (var p in DroppedApps(e))
         {
-            s.HiddenDockApps.RemoveAll(h => h.Equals(p, StringComparison.OrdinalIgnoreCase) || h.Equals(Target(p), StringComparison.OrdinalIgnoreCase));
+            string target = IsPath(p) ? Target(p) : "";
+            s.HiddenDockApps.RemoveAll(h => h.Equals(p, StringComparison.OrdinalIgnoreCase) || (target.Length > 0 && h.Equals(target, StringComparison.OrdinalIgnoreCase)));
             if (!s.DockPins.Contains(p, StringComparer.OrdinalIgnoreCase)) s.DockPins.Add(p);
         }
         s.Save();

@@ -26,7 +26,7 @@ namespace Island;
 /// </summary>
 public sealed class DockWindow : Window
 {
-    const double BarH = 46, Bleed = 3, R = 14, Shoulder = 12, Cell = 38, IconPx = 26, SidePad = 8;
+    const double BarH = 46, Bleed = 3, R = 14, Shoulder = 12, Cell = 38, IconDip = 24, SidePad = 8;
     const int MaxApps = 10;
 
     readonly Hub _hub;
@@ -42,7 +42,7 @@ public sealed class DockWindow : Window
     IntPtr _hwnd;
 
     sealed record Win(IntPtr Hwnd, string Exe);
-    sealed record Item(string Key, string Name, AppEntry? App, string? Exe, List<Win> Wins, bool Pinned);
+    sealed record Item(string Key, string Name, AppEntry? App, string? Exe, List<Win> Wins, bool Pinned, string? Launch = null);
 
     public DockWindow(Hub hub)
     {
@@ -59,7 +59,12 @@ public sealed class DockWindow : Window
         Title = "Island bar";
         FontFamily = new FontFamily("Segoe UI Variable Text, Segoe UI");
 
-        var root = new Grid { Height = BarH + Bleed };
+        var root = new Grid { Height = BarH + Bleed, AllowDrop = true };
+        root.DragEnter += Bar_DragOver;
+        root.DragOver += Bar_DragOver;
+        root.DragLeave += (_, _) => _shape.Fill = Brushes.Black;
+        root.Drop += Bar_Drop;
+        root.RenderTransform = _slide;
         root.Children.Add(_shape);
         _row.Margin = new Thickness(Shoulder + SidePad, 0, Shoulder + SidePad, Bleed);
         root.Children.Add(_row);
@@ -69,6 +74,7 @@ public sealed class DockWindow : Window
         Loaded += (_, _) => Place();
         ContentRendered += (_, _) => Place();
         _poll.Tick += (_, _) => Poll();
+        _fast.Tick += (_, _) => AutoHideTick();
         Microsoft.Win32.SystemEvents.DisplaySettingsChanged += (_, _) => Dispatcher.InvokeAsync(() => { if (_enabled) { Place(); Hider(); } });
     }
 
@@ -90,10 +96,12 @@ public sealed class DockWindow : Window
             Poll();
             if (!IsVisible) Show();
             _poll.Start();
+            _fast.Start();
         }
         else
         {
             _poll.Stop();
+            _fast.Stop();
             Hide();
             TaskbarHider.Restore(_hub.Settings);
             _usage.Save();
@@ -159,6 +167,70 @@ public sealed class DockWindow : Window
     }
     int _ticks;
 
+    // ---------------- auto-hide: out of the way of app windows ----------------
+    // When the app in front reaches down to where the bar sits, the bar slides below the screen edge so it never covers
+    // the app. Push the mouse to the bottom edge to bring it up; it slides away again once you leave it.
+
+    readonly TranslateTransform _slide = new();
+    readonly DispatcherTimer _fast = new() { Interval = TimeSpan.FromMilliseconds(150) };
+    bool _tucked, _menuOpen;
+    int _edgeDwell, _awayTicks;
+
+    void AutoHideTick()
+    {
+        if (Visibility != Visibility.Visible || _hwnd == IntPtr.Zero || !GetWindowRect(_hwnd, out var bar)) return;
+        Native.GetCursorPos(out var p);
+        int screenBottom = GetSystemMetrics(1 /* SM_CYSCREEN */);
+        bool inBarX = p.X >= bar.l && p.X <= bar.r;
+        bool atEdge = inBarX && p.Y >= screenBottom - 3;
+        bool overBar = inBarX && p.Y >= bar.t - 6;
+        bool covering = _hub.Settings.DockAutoHide && AppUnderBar(bar);
+
+        if (!covering) { _edgeDwell = _awayTicks = 0; SetTucked(false); return; }
+        if (_tucked)
+        {
+            _edgeDwell = atEdge ? _edgeDwell + 1 : 0;
+            if (_edgeDwell >= 2) { _edgeDwell = 0; _awayTicks = 0; SetTucked(false); }   // ~0.3 s at the edge
+        }
+        else
+        {
+            _awayTicks = overBar || _menuOpen || Mouse.Captured != null ? 0 : _awayTicks + 1;
+            if (_awayTicks >= 3) SetTucked(true);
+        }
+    }
+
+    void SetTucked(bool on)
+    {
+        if (on == _tucked) return;
+        _tucked = on;
+        var a = new DoubleAnimation(on ? BarH + Bleed : 0, TimeSpan.FromMilliseconds(on ? 200 : 260))
+        { EasingFunction = new CubicEase { EasingMode = on ? EasingMode.EaseIn : EasingMode.EaseOut } };
+        _slide.BeginAnimation(TranslateTransform.YProperty, a);
+    }
+
+    /// <summary>Does the app in front reach down into the strip where the bar is drawn?</summary>
+    bool AppUnderBar(RECT bar)
+    {
+        var fg = GetForegroundWindow();
+        if (fg == IntPtr.Zero || fg == _hwnd || IsIconic(fg)) return false;
+        GetWindowThreadProcessId(fg, out uint pid);
+        if (pid == Environment.ProcessId) return false;          // Island itself (settings, drawer)
+        var cls = new StringBuilder(64);
+        GetClassName(fg, cls, cls.Capacity);
+        if (cls.ToString() is "Progman" or "WorkerW" or "Shell_TrayWnd" or "Shell_SecondaryTrayWnd") return false;
+        // The visible frame (without the invisible resize borders Windows adds around windows).
+        if (DwmGetWindowAttribute(fg, 9 /* DWMWA_EXTENDED_FRAME_BOUNDS */, out RECT r, Marshal.SizeOf<RECT>()) != 0 && !GetWindowRect(fg, out r)) return false;
+        int barTop = GetSystemMetrics(1) - (int)Math.Round(BarH * VisualTreeHelper.GetDpi(this).DpiScaleY);
+        return r.b > barTop && r.t < barTop && r.r > bar.l && r.l < bar.r;
+    }
+
+    [StructLayout(LayoutKind.Sequential)] struct RECT { public int l, t, r, b; }
+    [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out RECT r);
+    [DllImport("user32.dll")] static extern int GetSystemMetrics(int i);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder s, int n);
+    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+    [DllImport("dwmapi.dll", EntryPoint = "DwmGetWindowAttribute")] static extern int DwmGetWindowAttribute(IntPtr h, int attr, out RECT value, int size);
+
     List<Item> Items(out IntPtr fg)
     {
         var s = _hub.Settings;
@@ -168,14 +240,24 @@ public sealed class DockWindow : Window
         var list = new List<Item>();
         var taken = new HashSet<Win>();
 
-        // 1. Apps you chose to keep (right-click > Keep in the bar), in your order.
-        foreach (var name in s.DockPins)
+        // 1. Apps you added (dragged onto the bar, or right-click > Keep in the bar), in your order.
+        foreach (var pin in s.DockPins)
         {
-            var app = _hub.Apps.All.FirstOrDefault(a => a.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
+            if (hidden.Contains(pin)) continue;
+            if (IsPath(pin))
+            {
+                if (!File.Exists(pin)) continue;
+                string target = Target(pin);
+                var mine = target.Length > 0 ? wins.Where(w => !taken.Contains(w) && w.Exe.Equals(target, StringComparison.OrdinalIgnoreCase)).ToList() : new List<Win>();
+                taken.UnionWith(mine);
+                list.Add(new Item(pin, NameOf(pin), null, target.Length > 0 ? target : null, mine, true, pin));
+                continue;
+            }
+            var app = _hub.Apps.All.FirstOrDefault(a => a.Name.Equals(pin, StringComparison.OrdinalIgnoreCase));
             if (app == null || hidden.Contains(app.Name)) continue;
-            var mine = wins.Where(w => !taken.Contains(w) && SameApp(app, w.Exe)).ToList();
-            taken.UnionWith(mine);
-            list.Add(new Item(app.Name, app.Name, app, mine.FirstOrDefault()?.Exe, mine, true));
+            var own = wins.Where(w => !taken.Contains(w) && SameApp(app, w.Exe)).ToList();
+            taken.UnionWith(own);
+            list.Add(new Item(app.Name, app.Name, app, own.FirstOrDefault()?.Exe, own, true));
         }
 
         // 2. Then what you use most.
@@ -247,8 +329,11 @@ public sealed class DockWindow : Window
         var inner = new Grid();
         if (img != null)
         {
-            var image = new Image { Source = img, Width = IconPx, Height = IconPx, Stretch = Stretch.Uniform, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-            RenderOptions.SetBitmapScalingMode(image, BitmapScalingMode.HighQuality);
+            // Drawn at the bitmap's own pixel size: one icon pixel = one screen pixel, so nothing gets resized or blurred.
+            double k = VisualTreeHelper.GetDpi(this).DpiScaleX;
+            double side = img is System.Windows.Media.Imaging.BitmapSource b ? b.PixelWidth / k : IconDip;
+            var image = new Image { Source = img, Width = side, Height = side, Stretch = Stretch.Fill, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, SnapsToDevicePixels = true };
+            RenderOptions.SetBitmapScalingMode(image, BitmapScalingMode.NearestNeighbor);
             inner.Children.Add(image);
         }
         else
@@ -266,6 +351,8 @@ public sealed class DockWindow : Window
         var cell = Cellf(inner, tip, active ? ActiveBrush : Brushes.Transparent);
         cell.MouseLeftButtonUp += (_, _) => { try { Click(it); } catch (Exception ex) { App.Log(ex); } };
         cell.ContextMenu = Menu(it);
+        cell.ContextMenu.Opened += (_, _) => _menuOpen = true;
+        cell.ContextMenu.Closed += (_, _) => _menuOpen = false;
         return cell;
     }
 
@@ -273,9 +360,13 @@ public sealed class DockWindow : Window
     {
         if (_icons.TryGetValue(it.Key, out var hit)) return hit;
         double k = VisualTreeHelper.GetDpi(this).DpiScaleX;
-        int px = (int)Math.Ceiling(IconPx * k * 2);
-        ImageSource? img = it.App != null ? ShellIcons.GetCrisp(@"shell:AppsFolder\" + it.App.Path, px) : null;
-        if (img == null && it.Exe != null) img = ShellIcons.GetCrisp(it.Exe, px);
+        // A real icon size (what Windows draws on its own taskbar), e.g. 32 px at 125%.
+        int want = (int)Math.Round(IconDip * k);
+        int px = new[] { 16, 20, 24, 32, 40, 48, 64, 96, 128, 256 }.FirstOrDefault(n => n >= want * 0.95, 256);
+        ImageSource? img = null;
+        if (it.Launch != null) img = ShellIcons.GetNative(it.Launch, px);
+        if (img == null && it.App != null) img = ShellIcons.GetNative(@"shell:AppsFolder\" + it.App.Path, px);
+        if (img == null && it.Exe != null) img = ShellIcons.GetNative(it.Exe, px);
         _icons[it.Key] = img;
         return img;
     }
@@ -284,22 +375,20 @@ public sealed class DockWindow : Window
     {
         var m = new ContextMenu();
         var s = _hub.Settings;
-        if (it.App != null)
+        string id = it.Launch ?? it.App?.Name ?? it.Exe ?? it.Key;
+        var pin = new MenuItem { Header = it.Pinned ? "Unpin" : "Keep in the bar" };
+        pin.Click += (_, _) =>
         {
-            var pin = new MenuItem { Header = it.Pinned ? "Unpin" : "Keep in the bar" };
-            pin.Click += (_, _) =>
-            {
-                if (it.Pinned) s.DockPins.RemoveAll(n => n.Equals(it.App.Name, StringComparison.OrdinalIgnoreCase));
-                else if (!s.DockPins.Contains(it.App.Name)) s.DockPins.Add(it.App.Name);
-                s.Save();
-                Refresh();
-            };
-            m.Items.Add(pin);
-        }
+            if (it.Pinned) s.DockPins.RemoveAll(n => n.Equals(id, StringComparison.OrdinalIgnoreCase));
+            else if (!s.DockPins.Contains(id, StringComparer.OrdinalIgnoreCase)) s.DockPins.Add(id);
+            s.Save();
+            Refresh();
+        };
+        m.Items.Add(pin);
         var hide = new MenuItem { Header = "Remove from the bar" };
         hide.Click += (_, _) =>
         {
-            if (it.App != null) s.DockPins.RemoveAll(n => n.Equals(it.App.Name, StringComparison.OrdinalIgnoreCase));
+            s.DockPins.RemoveAll(n => n.Equals(id, StringComparison.OrdinalIgnoreCase));
             s.HiddenDockApps.Add(it.Exe ?? it.Key);
             if (it.App != null) s.HiddenDockApps.Add(it.App.Name);
             s.Save();
@@ -324,7 +413,8 @@ public sealed class DockWindow : Window
     {
         if (it.Wins.Count == 0)
         {
-            if (it.App != null) AppCatalog.Launch(it.App);
+            if (it.Launch != null) Process.Start(new ProcessStartInfo(it.Launch) { UseShellExecute = true });
+            else if (it.App != null) AppCatalog.Launch(it.App);
             else if (it.Exe != null) Process.Start(new ProcessStartInfo(it.Exe) { UseShellExecute = true });
             return;
         }
@@ -362,6 +452,70 @@ public sealed class DockWindow : Window
         try { d = FileVersionInfo.GetVersionInfo(exe).FileDescription ?? ""; } catch { d = ""; }
         if (d.Length == 0) d = Path.GetFileNameWithoutExtension(exe);
         return _desc[exe] = d;
+    }
+
+    // ---------------- dragging apps onto the bar ----------------
+
+    static readonly string[] Droppable = { ".exe", ".lnk", ".url", ".appref-ms", ".bat", ".cmd", ".msc" };
+
+    static string[] DroppedApps(DragEventArgs e) =>
+        e.Data.GetData(DataFormats.FileDrop) is string[] paths
+            ? paths.Where(p => File.Exists(p) && Droppable.Contains(Path.GetExtension(p).ToLowerInvariant())).ToArray()
+            : Array.Empty<string>();
+
+    void Bar_DragOver(object sender, DragEventArgs e)
+    {
+        bool ok = DroppedApps(e).Length > 0;
+        e.Effects = ok ? DragDropEffects.Link : DragDropEffects.None;
+        _shape.Fill = ok ? DropFill : Brushes.Black;
+        e.Handled = true;
+    }
+
+    void Bar_Drop(object sender, DragEventArgs e)
+    {
+        _shape.Fill = Brushes.Black;
+        var s = _hub.Settings;
+        foreach (var p in DroppedApps(e))
+        {
+            s.HiddenDockApps.RemoveAll(h => h.Equals(p, StringComparison.OrdinalIgnoreCase) || h.Equals(Target(p), StringComparison.OrdinalIgnoreCase));
+            if (!s.DockPins.Contains(p, StringComparer.OrdinalIgnoreCase)) s.DockPins.Add(p);
+        }
+        s.Save();
+        Refresh();
+        e.Handled = true;
+    }
+
+    static readonly Brush DropFill = Frozen(Color.FromRgb(0x1C, 0x2A, 0x3A));
+
+    static bool IsPath(string pin) => pin.Length > 3 && pin[1] == ':' && (pin[2] == '\\' || pin[2] == '/');
+
+    readonly Dictionary<string, string> _targets = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>The program a dropped file starts: a shortcut's target, or the .exe itself (used to spot it running).</summary>
+    string Target(string path)
+    {
+        if (_targets.TryGetValue(path, out var t)) return t;
+        t = "";
+        var ext = Path.GetExtension(path).ToLowerInvariant();
+        if (ext == ".exe") t = path;
+        else if (ext == ".lnk")
+            try
+            {
+                dynamic shell = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell")!)!;
+                dynamic link = shell.CreateShortcut(path);
+                string target = link.TargetPath;
+                Marshal.FinalReleaseComObject(link);
+                Marshal.FinalReleaseComObject(shell);
+                if (target.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) t = target;
+            }
+            catch { }
+        return _targets[path] = t;
+    }
+
+    string NameOf(string path)
+    {
+        if (Path.GetExtension(path).Equals(".exe", StringComparison.OrdinalIgnoreCase)) return Describe(path);
+        return Path.GetFileNameWithoutExtension(path);
     }
 
     /// <summary>Start-menu entry and running program are the same app? Compares exe names and the exe's own description.</summary>

@@ -71,6 +71,7 @@ public partial class SettingsWindow : Wpf.Ui.Controls.FluentWindow
         OptGame.IsChecked = s.GameStrip;
         OptDock.IsChecked = s.DockEnabled;
         OptReplaceTaskbar.IsChecked = s.ReplaceTaskbar;
+        OptDockAutoHide.IsChecked = s.DockAutoHide;
         OptStartup.IsChecked = AutoStart.IsEnabled;
         foreach (var name in OrderedTabs(s)) _tabs.Add(new TabRow { Name = name, Visible = !s.HiddenTabs.Contains(name) });
         TabList.ItemsSource = _tabs;
@@ -102,6 +103,7 @@ public partial class SettingsWindow : Wpf.Ui.Controls.FluentWindow
         }
         else if (sender == OptStartup) { AutoStart.Set(OptStartup.IsChecked == true); return; }
         else if (sender == OptReserve) { _s.ReserveTop = OptReserve.IsChecked == true; what = "reserve"; }
+        else if (sender == OptDockAutoHide) { _s.DockAutoHide = OptDockAutoHide.IsChecked == true; what = "features"; }
         else if (sender == OptReplaceTaskbar) { _s.ReplaceTaskbar = OptReplaceTaskbar.IsChecked == true; what = "dock"; }
         else if (sender == OptTuck) { _s.AutoTuck = OptTuck.IsChecked == true; what = "tuck"; }
         else

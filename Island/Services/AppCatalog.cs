@@ -243,13 +243,19 @@ public static class ShellIcons
         catch { return src; }
     }
 
-    public static BitmapSource? Get(string parsingName, int size)
+    /// <summary>
+    /// The exact icon Windows shows on its own taskbar, at a real icon size in physical pixels (16, 20, 24, 32, 40, 48…),
+    /// so it can be drawn 1:1 with no resizing blur.
+    /// </summary>
+    public static BitmapSource? GetNative(string parsingName, int px) => Get(parsingName, px, 0x4 /* SIIGBF_ICONONLY */);
+
+    public static BitmapSource? Get(string parsingName, int size, int flags = 0)
     {
         try
         {
             SHCreateItemFromParsingName(parsingName, IntPtr.Zero, typeof(IShellItemImageFactory).GUID, out object o);
             var factory = (IShellItemImageFactory)o;
-            int hr = factory.GetImage(new SIZE { cx = size, cy = size }, 0, out IntPtr hbm);
+            int hr = factory.GetImage(new SIZE { cx = size, cy = size }, flags, out IntPtr hbm);
             Marshal.ReleaseComObject(o);
             if (hr != 0 || hbm == IntPtr.Zero) return null;
             try

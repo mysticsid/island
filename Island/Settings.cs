@@ -60,6 +60,15 @@ public sealed class Settings
 
     // Phase 7
     public bool DockEnabled { get; set; } = true;
+    /// <summary>Bottom bar hides the Windows taskbar (given back exactly as it was when the bar is off or Island closes).</summary>
+    public bool ReplaceTaskbar { get; set; } = true;
+    /// <summary>Apps you removed from the bottom bar (program paths or app names).</summary>
+    public List<string> HiddenDockApps { get; set; } = new();
+    /// <summary>Apps you chose to keep in the bottom bar (app names), shown first.</summary>
+    public List<string> DockPins { get; set; } = new();
+    // Bookkeeping so the taskbar always comes back the way it was.
+    public bool TaskbarHidden { get; set; }
+    public bool TaskbarWasAutoHide { get; set; }
     public bool WallpaperEnabled { get; set; }
     public string WallpaperVideo { get; set; } = "";
 

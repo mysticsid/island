@@ -164,6 +164,85 @@ public static class ShellIcons
     [DllImport("gdi32.dll")] static extern int GetObject(IntPtr h, int size, out BITMAP bm);
     [DllImport("gdi32.dll")] static extern bool DeleteObject(IntPtr h);
 
+    /// <summary>
+    /// Sharp icon for the bottom bar: a Store app's own logo file (unplated, at the closest size), otherwise the shell icon
+    /// fetched big. Empty padding around small icons is trimmed so every icon looks the same size.
+    /// </summary>
+    public static BitmapSource? GetCrisp(string parsingName, int px)
+    {
+        BitmapSource? img = null;
+        const string apps = @"shell:AppsFolder\";
+        if (parsingName.StartsWith(apps, StringComparison.OrdinalIgnoreCase) && parsingName.Contains('!'))
+            img = PackageLogo(parsingName[apps.Length..], px);
+        img ??= Get(parsingName, Math.Max(px * 2, 96));
+        return img == null ? null : Trim(img);
+    }
+
+    static BitmapSource? PackageLogo(string aumid, int px)
+    {
+        try
+        {
+            var parts = aumid.Split('!');
+            var pm = new global::Windows.Management.Deployment.PackageManager();
+            var pkg = pm.FindPackagesForUser("", parts[0]).FirstOrDefault();
+            if (pkg == null) return null;
+            string dir = pkg.InstalledLocation.Path;
+            var xml = System.Xml.Linq.XDocument.Load(System.IO.Path.Combine(dir, "AppxManifest.xml"));
+            var app = xml.Descendants().FirstOrDefault(e => e.Name.LocalName == "Application" && (string?)e.Attribute("Id") == parts[1]);
+            var ve = app?.Descendants().FirstOrDefault(e => e.Name.LocalName == "VisualElements");
+            var logo = (string?)ve?.Attribute("Square44x44Logo");
+            if (logo == null) return null;
+            string folder = System.IO.Path.GetDirectoryName(System.IO.Path.Combine(dir, logo))!;
+            string stem = System.IO.Path.GetFileNameWithoutExtension(logo);
+            if (!System.IO.Directory.Exists(folder)) return null;
+            // e.g. Square44x44Logo.targetsize-48_altform-unplated.png: unplated (no coloured square), smallest size >= needed.
+            var files = System.IO.Directory.GetFiles(folder, stem + ".targetsize-*.png")
+                .Select(f => (f, m: System.Text.RegularExpressions.Regex.Match(System.IO.Path.GetFileName(f), @"targetsize-(\d+)(_altform-(lightunplated|unplated))?\.png$", System.Text.RegularExpressions.RegexOptions.IgnoreCase)))
+                .Where(x => x.m.Success && !x.f.Contains("contrast", StringComparison.OrdinalIgnoreCase))
+                .Select(x => (x.f, size: int.Parse(x.m.Groups[1].Value), unplated: x.m.Groups[3].Value.Equals("unplated", StringComparison.OrdinalIgnoreCase)))
+                .ToList();
+            var pick = files.Where(x => x.unplated).OrderBy(x => x.size < px ? 10000 - x.size : x.size).Select(x => x.f).FirstOrDefault()
+                    ?? files.OrderBy(x => x.size < px ? 10000 - x.size : x.size).Select(x => x.f).FirstOrDefault();
+            if (pick == null) return null;
+            var bmp = new BitmapImage();
+            bmp.BeginInit();
+            bmp.CacheOption = BitmapCacheOption.OnLoad;
+            bmp.UriSource = new Uri(pick);
+            bmp.EndInit();
+            bmp.Freeze();
+            return bmp;
+        }
+        catch { return null; }
+    }
+
+    /// <summary>Cuts away fully transparent borders when they take up a lot of the picture (small icon in a big box).</summary>
+    static BitmapSource Trim(BitmapSource src)
+    {
+        try
+        {
+            var s = src.Format == PixelFormats.Pbgra32 || src.Format == PixelFormats.Bgra32 ? src : new FormatConvertedBitmap(src, PixelFormats.Bgra32, null, 0);
+            int w = s.PixelWidth, h = s.PixelHeight, stride = w * 4;
+            var px = new byte[stride * h];
+            s.CopyPixels(px, stride, 0);
+            int l = w, t = h, r = -1, b = -1;
+            for (int y = 0; y < h; y++)
+                for (int x = 0; x < w; x++)
+                    if (px[y * stride + x * 4 + 3] > 24) { if (x < l) l = x; if (x > r) r = x; if (y < t) t = y; if (y > b) b = y; }
+            if (r < 0) return src;
+            int cw = r - l + 1, ch = b - t + 1, side = Math.Max(cw, ch);
+            if (side > w * 0.8) return src; // already fills its box
+            // Keep it square and centred, with a hair of breathing room.
+            side = (int)Math.Ceiling(side * 1.06);
+            int cx = l + cw / 2, cy = t + ch / 2;
+            int x0 = Math.Clamp(cx - side / 2, 0, Math.Max(0, w - side)), y0 = Math.Clamp(cy - side / 2, 0, Math.Max(0, h - side));
+            side = Math.Min(side, Math.Min(w - x0, h - y0));
+            var crop = new CroppedBitmap(s, new Int32Rect(x0, y0, side, side));
+            crop.Freeze();
+            return crop;
+        }
+        catch { return src; }
+    }
+
     public static BitmapSource? Get(string parsingName, int size)
     {
         try

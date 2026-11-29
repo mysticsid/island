@@ -64,6 +64,15 @@ public partial class App : Application
     {
         base.OnStartup(e);
 
+        // Watchdog copy: waits for the real Island to end, then gives the Windows taskbar back. No windows at all.
+        if (e.Args.Length == 2 && e.Args[0] == "--watchdog" && int.TryParse(e.Args[1], out int watchPid))
+        {
+            ShutdownMode = ShutdownMode.OnExplicitShutdown;
+            await Task.Run(() => TaskbarHider.RunWatchdog(watchPid));
+            Shutdown();
+            return;
+        }
+
         _mutex = new Mutex(true, @"Local\IslandApp.SingleInstance", out bool first);
         if (!first) { Shutdown(); return; }
         // An update downloaded last time: swap it in first (a tiny script copies it over and starts Island again).
@@ -82,6 +91,8 @@ public partial class App : Application
         Host.OpenSettings = () => SettingsWindow.ShowSingle(_settings, ApplySetting);
         CreateTray();
 
+        TaskbarHider.StartWatchdog();
+        if (!_settings.DockEnabled && _settings.TaskbarHidden) TaskbarHider.Restore(_settings); // left hidden by a crash
         _dock = new DockWindow(_hub);
         if (_settings.DockEnabled) _dock.Enable(true);
         _wallpaper = new VideoWallpaper();
@@ -116,7 +127,7 @@ public partial class App : Application
         _lyricsItem.Click += (_, _) => { _win?.SetLyricsInPill(!_settings.LyricsInPill); SyncTray(); };
         _gameItem = new WF.ToolStripMenuItem("Game stats in full-screen");
         _gameItem.Click += (_, _) => { _settings.GameStrip = !_settings.GameStrip; _settings.Save(); SyncTray(); };
-        _dockItem = new WF.ToolStripMenuItem("Dock at the bottom");
+        _dockItem = new WF.ToolStripMenuItem("Bottom bar (instead of the taskbar)");
         _dockItem.Click += (_, _) => { _settings.DockEnabled = !_settings.DockEnabled; _settings.Save(); ApplySetting("dock"); };
 
         _startupItem = new WF.ToolStripMenuItem("Start with Windows");
@@ -156,7 +167,7 @@ public partial class App : Application
     {
         if (_tray != null) { _tray.Visible = false; _tray.Dispose(); }
         _wallpaper?.Stop();
-        _dock?.Enable(false);
+        _dock?.Enable(false);   // also gives the Windows taskbar back
         WebDrawer.CloseIfOpen();
         _hub?.Notifications.Stop();
         _hub?.Chat.Stop();

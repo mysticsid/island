@@ -199,11 +199,20 @@
         <ui:CardControl Margin="0,0,0,4" Icon="{ui:SymbolIcon AppsList24}">
           <ui:CardControl.Header>
             <StackPanel>
-              <TextBlock Text="Dock" Style="{StaticResource Title}"/>
-              <TextBlock Text="Rest the mouse at the bottom centre of the screen for pinned and open apps" Style="{StaticResource Desc}"/>
+              <TextBlock Text="Bottom bar" Style="{StaticResource Title}"/>
+              <TextBlock Text="Your most-used apps in a slim notch at the bottom. Right-click an icon to keep it or remove it" Style="{StaticResource Desc}"/>
             </StackPanel>
           </ui:CardControl.Header>
-          <ui:ToggleSwitch x:Name="OptDock" Click="Changed"/>
+          <ui:ToggleSwitch x:Name="OptDock" Click="Changed" AutomationProperties.Name="Bottom bar"/>
+        </ui:CardControl>
+        <ui:CardControl Margin="0,0,0,4" Icon="{ui:SymbolIcon EyeOff24}">
+          <ui:CardControl.Header>
+            <StackPanel>
+              <TextBlock Text="Hide the Windows taskbar" Style="{StaticResource Title}"/>
+              <TextBlock Text="While the bottom bar is on. It comes back exactly as it was when you turn this off or close Island" Style="{StaticResource Desc}"/>
+            </StackPanel>
+          </ui:CardControl.Header>
+          <ui:ToggleSwitch x:Name="OptReplaceTaskbar" Click="Changed" AutomationProperties.Name="Hide the Windows taskbar"/>
         </ui:CardControl>
         <ui:CardControl Margin="0,0,0,4" Icon="{ui:SymbolIcon Rocket24}">
           <ui:CardControl.Header>

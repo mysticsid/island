@@ -1,42 +1,48 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
-using System.Windows.Media.Effects;
+using System.Windows.Shapes;
 using System.Windows.Threading;
-using Island.Controls;
 using Island.Services;
+using Path = System.IO.Path;
 
 namespace Island;
 
 /// <summary>
-/// Island's own dock. Rest the mouse at the bottom centre of the screen and it slides up:
-/// pinned apps on the left, open windows on the right. The Windows taskbar is left alone.
+/// Island's bottom bar, in place of the Windows taskbar: a slim notch hanging from the bottom edge with Start and just
+/// your apps — the ones you pinned, then the ones you use most (learned on this PC). No clock or tray: the island at the
+/// top already shows those. A dot marks apps that are open; click to switch, click again to minimise.
 /// </summary>
 public sealed class DockWindow : Window
 {
+    const double BarH = 46, Bleed = 3, R = 14, Shoulder = 12, Cell = 38, IconPx = 26, SidePad = 8;
+    const int MaxApps = 10;
+
     readonly Hub _hub;
-    readonly StackPanel _row = new() { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Bottom };
-    readonly Border _plate;
-    readonly TranslateTransform _slide = new();
-    readonly DispatcherTimer _poll = new() { Interval = TimeSpan.FromMilliseconds(120) };
-    bool _enabled, _shown;
-    int _dwell, _away, _hotPhysicalTop;
+    readonly UsageTracker _usage = new();
+    readonly System.Windows.Shapes.Path _shape = new() { Fill = Brushes.Black, IsHitTestVisible = true };
+    readonly StackPanel _row = new() { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center };
+    readonly DispatcherTimer _poll = new() { Interval = TimeSpan.FromMilliseconds(1500) };
+    readonly Dictionary<string, ImageSource?> _icons = new(StringComparer.OrdinalIgnoreCase);
+    readonly Dictionary<string, AppEntry?> _exeApp = new(StringComparer.OrdinalIgnoreCase);
+    readonly Dictionary<string, string> _desc = new(StringComparer.OrdinalIgnoreCase);
+    bool _enabled;
+    string _signature = "";
     IntPtr _hwnd;
-    readonly Dictionary<string, BitmapCacheEntry> _iconCache = new(StringComparer.OrdinalIgnoreCase);
 
-    sealed record BitmapCacheEntry(ImageSource? Image);
-    sealed record RunningApp(IntPtr Hwnd, string Exe, string Title, int Count);
-
-    const double IconSize = 44, Pad = 8;
+    sealed record Win(IntPtr Hwnd, string Exe);
+    sealed record Item(string Key, string Name, AppEntry? App, string? Exe, List<Win> Wins, bool Pinned);
 
     public DockWindow(Hub hub)
     {
@@ -50,23 +56,20 @@ public sealed class DockWindow : Window
         ResizeMode = ResizeMode.NoResize;
         SizeToContent = SizeToContent.WidthAndHeight;
         UseLayoutRounding = true;
-        Title = "Island dock";
+        Title = "Island bar";
+        FontFamily = new FontFamily("Segoe UI Variable Text, Segoe UI");
 
-        _plate = new Border
-        {
-            CornerRadius = new CornerRadius(22),
-            Background = new SolidColorBrush(Color.FromArgb(0xE6, 0x16, 0x16, 0x1A)),
-            BorderBrush = new SolidColorBrush(Color.FromArgb(0x26, 255, 255, 255)),
-            BorderThickness = new Thickness(1),
-            Padding = new Thickness(Pad, Pad, Pad, Pad + 2),
-            Margin = new Thickness(24, 30, 24, 14), // room for the magnified icons and the shadow
-            Child = _row,
-            Effect = new DropShadowEffect { BlurRadius = 24, ShadowDepth = 6, Direction = 270, Opacity = 0.45 },
-            RenderTransform = _slide,
-        };
-        Content = _plate;
+        var root = new Grid { Height = BarH + Bleed };
+        root.Children.Add(_shape);
+        _row.Margin = new Thickness(Shoulder + SidePad, 0, Shoulder + SidePad, Bleed);
+        root.Children.Add(_row);
+        Content = root;
+        _row.SizeChanged += (_, _) => Reshape();
+        SizeChanged += (_, _) => Place();
+        Loaded += (_, _) => Place();
+        ContentRendered += (_, _) => Place();
         _poll.Tick += (_, _) => Poll();
-        MouseLeave += (_, _) => _away = 0;
+        Microsoft.Win32.SystemEvents.DisplaySettingsChanged += (_, _) => Dispatcher.InvokeAsync(() => { if (_enabled) { Place(); Hider(); } });
     }
 
     protected override void OnSourceInitialized(EventArgs e)
@@ -80,243 +83,328 @@ public sealed class DockWindow : Window
     public void Enable(bool on)
     {
         _enabled = on;
-        if (on) _poll.Start();
-        else { _poll.Stop(); HideDock(true); }
+        if (on)
+        {
+            Hider();
+            _signature = "";
+            Poll();
+            if (!IsVisible) Show();
+            _poll.Start();
+        }
+        else
+        {
+            _poll.Stop();
+            Hide();
+            TaskbarHider.Restore(_hub.Settings);
+            _usage.Save();
+        }
     }
 
-    // ---------------- reveal / hide ----------------
+    public void SaveUsage() => _usage.Save();
+
+    void Hider()
+    {
+        if (_hub.Settings.ReplaceTaskbar) TaskbarHider.Hide(_hub.Settings);
+        else TaskbarHider.Restore(_hub.Settings);
+    }
+
+    // ---------------- shape + place ----------------
+
+    /// <summary>One outline for the whole bar (rounded top corners, curves melting into the bottom edge): no seams.</summary>
+    void Reshape()
+    {
+        // h = the screen's bottom edge; the shape carries on straight down past it by Bleed, so the curves meet the
+        // edge smoothly and no pixel row of wallpaper can show underneath.
+        double w = _row.ActualWidth + SidePad * 2, h = BarH, s = Shoulder, r = R;
+        var f = new PathFigure { StartPoint = new Point(0, h + Bleed), IsClosed = true, IsFilled = true };
+        f.Segments.Add(new LineSegment(new Point(0, h), true));
+        f.Segments.Add(new ArcSegment(new Point(s, h - s), new Size(s, s), 0, false, SweepDirection.Counterclockwise, true));
+        f.Segments.Add(new LineSegment(new Point(s, r), true));
+        f.Segments.Add(new ArcSegment(new Point(s + r, 0), new Size(r, r), 0, false, SweepDirection.Clockwise, true));
+        f.Segments.Add(new LineSegment(new Point(s + w - r, 0), true));
+        f.Segments.Add(new ArcSegment(new Point(s + w, r), new Size(r, r), 0, false, SweepDirection.Clockwise, true));
+        f.Segments.Add(new LineSegment(new Point(s + w, h - s), true));
+        f.Segments.Add(new ArcSegment(new Point(s + w + s, h), new Size(s, s), 0, false, SweepDirection.Counterclockwise, true));
+        f.Segments.Add(new LineSegment(new Point(s + w + s, h + Bleed), true));
+        var g = new PathGeometry(new[] { f });
+        g.Freeze();
+        _shape.Data = g;
+    }
+
+    void Place()
+    {
+        if (!IsVisible || ActualWidth <= 0) return;
+        Left = Math.Round((SystemParameters.PrimaryScreenWidth - ActualWidth) / 2);
+        Top = SystemParameters.PrimaryScreenHeight - BarH; // the extra Bleed hangs off-screen, so no pixel gap at the bottom
+    }
+
+    // ---------------- live state ----------------
 
     void Poll()
     {
-        if (!Native.GetCursorPos(out var p)) return;
-        if (!_shown && p.Y < _hotPhysicalTop) { _dwell = 0; return; } // cursor nowhere near the bottom: nothing to do
-        var dpi = VisualTreeHelper.GetDpi(Application.Current.MainWindow ?? this);
-        _hotPhysicalTop = (int)((SystemParameters.WorkArea.Bottom - 4) * dpi.DpiScaleY);
-        double x = p.X / dpi.DpiScaleX, y = p.Y / dpi.DpiScaleY;
-        var wa = SystemParameters.WorkArea;
-        double cx = wa.Left + wa.Width / 2;
+        _usage.Tick(_poll.Interval.TotalSeconds);
+        if (_hub.Settings.ReplaceTaskbar && _ticks++ % 4 == 0) TaskbarHider.KeepHidden();
 
-        if (!_shown)
+        // Out of the way of full-screen games and videos.
+        bool full = Native.QueryState(out int st) && st is 2 or 3 or 4;
+        var want = full ? Visibility.Hidden : Visibility.Visible;
+        if (Visibility != want) Visibility = want;
+        if (full) return;
+
+        var items = Items(out var fg);
+        string sig = string.Join("|", items.Select(i => i.Key + ":" + i.Wins.Count + (i.Wins.Any(w => w.Hwnd == fg) ? "*" : ""))) + _hub.Apps.IsLoaded;
+        if (sig == _signature) return;
+        _signature = sig;
+        Build(items, fg);
+    }
+    int _ticks;
+
+    List<Item> Items(out IntPtr fg)
+    {
+        var s = _hub.Settings;
+        var wins = OpenWindows();
+        fg = GetForegroundWindow();
+        var hidden = new HashSet<string>(s.HiddenDockApps, StringComparer.OrdinalIgnoreCase);
+        var list = new List<Item>();
+        var taken = new HashSet<Win>();
+
+        // 1. Apps you chose to keep (right-click > Keep in the bar), in your order.
+        foreach (var name in s.DockPins)
         {
-            bool inHot = Math.Abs(x - cx) < 220 && y >= wa.Bottom - 3 && y <= wa.Bottom + 3;
-            // Not while a game or video is full-screen (only asked when the cursor is there: the check isn't free).
-            if (inHot && Native.QueryState(out int st) && st is 2 or 3 or 4) inHot = false;
-            _dwell = inHot ? _dwell + 1 : 0;
-            if (_dwell >= 3) { _dwell = 0; ShowDock(); } // ~0.35 s of resting there
-            return;
+            var app = _hub.Apps.All.FirstOrDefault(a => a.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
+            if (app == null || hidden.Contains(app.Name)) continue;
+            var mine = wins.Where(w => !taken.Contains(w) && SameApp(app, w.Exe)).ToList();
+            taken.UnionWith(mine);
+            list.Add(new Item(app.Name, app.Name, app, mine.FirstOrDefault()?.Exe, mine, true));
         }
 
-        // Stay open while the cursor is on the dock or travelling between it and the screen edge.
-        bool over = x >= Left - 10 && x <= Left + ActualWidth + 10 && y >= Top + 20 && y <= wa.Bottom + 6
-                 || Math.Abs(x - cx) < 220 && y >= Top + ActualHeight - 4;
-        _away = over || Mouse.Captured != null ? 0 : _away + 1;
-        if (_away >= 4) HideDock(false);
+        // 2. Then what you use most.
+        foreach (var exe in _usage.Top())
+        {
+            if (list.Count >= MaxApps) break;
+            if (hidden.Contains(exe) || list.Any(i => i.Exe != null && i.Exe.Equals(exe, StringComparison.OrdinalIgnoreCase))) continue;
+            var app = AppFor(exe);
+            if (app != null && (hidden.Contains(app.Name) || list.Any(i => i.App == app))) continue;
+            var mine = wins.Where(w => !taken.Contains(w) && w.Exe.Equals(exe, StringComparison.OrdinalIgnoreCase)).ToList();
+            taken.UnionWith(mine);
+            list.Add(new Item(exe, app?.Name ?? Describe(exe), app, exe, mine, false));
+        }
+
+        // 3. Brand new install: until it has learned your habits, show what's open.
+        if (list.Count < 6)
+            foreach (var g in wins.Where(w => !taken.Contains(w)).GroupBy(w => w.Exe, StringComparer.OrdinalIgnoreCase))
+            {
+                if (list.Count >= 7) break;
+                if (hidden.Contains(g.Key)) continue;
+                var app = AppFor(g.Key);
+                list.Add(new Item(g.Key, app?.Name ?? Describe(g.Key), app, g.Key, g.ToList(), false));
+            }
+        return list;
     }
 
-    void ShowDock()
-    {
-        Build();
-        if (!IsVisible) Show();
-        UpdateLayout();
-        var wa = SystemParameters.WorkArea;
-        Left = wa.Left + (wa.Width - ActualWidth) / 2;
-        Top = DockBottom() - ActualHeight;
-        _shown = true;
-        _away = 0;
-        Opacity = 1;
-        _slide.BeginAnimation(TranslateTransform.YProperty,
-            new DoubleAnimation(ActualHeight, 0, TimeSpan.FromMilliseconds(420)) { EasingFunction = new SpringEase(9, 10) });
-        _plate.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(160)));
-    }
+    // ---------------- drawing ----------------
 
-    void HideDock(bool now)
-    {
-        if (!_shown) { if (now && IsVisible) Hide(); return; }
-        _shown = false;
-        if (now) { Hide(); return; }
-        var a = new DoubleAnimation(0, ActualHeight, TimeSpan.FromMilliseconds(220)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseIn } };
-        a.Completed += (_, _) => { if (!_shown) { Hide(); _row.Children.Clear(); } };
-        _slide.BeginAnimation(TranslateTransform.YProperty, a);
-        _plate.BeginAnimation(OpacityProperty, new DoubleAnimation(0, TimeSpan.FromMilliseconds(220)));
-    }
-
-    // ---------------- content ----------------
-
-    void Build()
+    void Build(List<Item> items, IntPtr fg)
     {
         _row.Children.Clear();
-        var running = RunningApps();
-        var pins = _hub.Settings.PinnedApps
-            .Select(n => _hub.Apps.All.FirstOrDefault(a => a.Name.Equals(n, StringComparison.OrdinalIgnoreCase)))
-            .Where(a => a != null).Cast<AppEntry>().ToList();
-        var claimed = new HashSet<RunningApp>();
-        foreach (var app in pins)
-        {
-            // A pinned app that's open gets a dot and switches to its window instead of opening a new one.
-            var win = running.FirstOrDefault(r => !claimed.Contains(r) && SameApp(app, r));
-            if (win != null) claimed.Add(win);
-            _row.Children.Add(Tile(app.Icon ?? ShellIcons.Get(@"shell:AppsFolder\" + app.Path, 48), app.Name, win != null,
-                () => { if (win != null) Activate(win.Hwnd); else AppCatalog.Launch(app); }));
-        }
-
-        var others = running.Where(r => !claimed.Contains(r)).ToList();
-        if (pins.Count > 0 && others.Count > 0)
-            _row.Children.Add(new Border { Width = 1, Height = IconSize - 10, Margin = new Thickness(8, 0, 8, 5), VerticalAlignment = VerticalAlignment.Center, Background = new SolidColorBrush(Color.FromArgb(0x40, 255, 255, 255)) });
-        foreach (var r in others)
-            _row.Children.Add(Tile(IconFor(r.Exe), r.Count > 1 ? $"{r.Title}  ({r.Count} windows)" : r.Title, true, () => Activate(r.Hwnd)));
-
-        if (_row.Children.Count == 0)
-            _row.Children.Add(new TextBlock { Text = "Pin apps from the island's Apps tab", Foreground = Brushes.White, Opacity = 0.7, Margin = new Thickness(12, 10, 12, 10), FontSize = 12.5 });
+        _row.Children.Add(StartButton());
+        _row.Children.Add(new Border { Width = 1, Height = 20, Margin = new Thickness(5, 0, 5, 0), Background = new SolidColorBrush(Color.FromArgb(0x33, 255, 255, 255)) });
+        foreach (var it in items) _row.Children.Add(Tile(it, it.Wins.Any(w => w.Hwnd == fg)));
     }
 
-    readonly Dictionary<string, string> _descCache = new(StringComparer.OrdinalIgnoreCase);
+    static readonly Brush HoverBrush = Frozen(Color.FromArgb(0x1F, 255, 255, 255));
+    static readonly Brush ActiveBrush = Frozen(Color.FromArgb(0x14, 255, 255, 255));
+    static Brush Frozen(Color c) { var b = new SolidColorBrush(c); b.Freeze(); return b; }
 
-    /// <summary>Start-menu entry and open window are the same app? Compares exe names and the exe's own description.</summary>
-    bool SameApp(AppEntry app, RunningApp r)
+    Border Cellf(UIElement child, string tip, Brush rest)
     {
-        string stem = Path.GetFileNameWithoutExtension(r.Exe);
-        if (app.Path.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
-            return Path.GetFileName(app.Path).Equals(Path.GetFileName(r.Exe), StringComparison.OrdinalIgnoreCase);
-        if (!_descCache.TryGetValue(r.Exe, out var desc))
+        var cell = new Border
         {
-            try { desc = System.Diagnostics.FileVersionInfo.GetVersionInfo(r.Exe).FileDescription ?? ""; } catch { desc = ""; }
-            _descCache[r.Exe] = desc;
-        }
-        if (stem.Equals("explorer", StringComparison.OrdinalIgnoreCase)) return app.Name.Equals("File Explorer", StringComparison.OrdinalIgnoreCase);
-        return app.Name.Equals(desc, StringComparison.OrdinalIgnoreCase) || app.Name.Equals(stem, StringComparison.OrdinalIgnoreCase) ||
-               (desc.Length > 3 && app.Name.Contains(desc, StringComparison.OrdinalIgnoreCase)) ||
-               app.Path.Contains(stem, StringComparison.OrdinalIgnoreCase) && stem.Length > 3;
+            Width = Cell, Height = Cell, CornerRadius = new CornerRadius(10), Background = rest, Child = child,
+            Margin = new Thickness(1, 0, 1, 0), Cursor = Cursors.Hand, ToolTip = tip,
+        };
+        ToolTipService.SetInitialShowDelay(cell, 500);
+        ToolTipService.SetPlacement(cell, PlacementMode.Top);
+        cell.MouseEnter += (_, _) => cell.Background = HoverBrush;
+        cell.MouseLeave += (_, _) => cell.Background = rest;
+        return cell;
     }
 
-    /// <summary>Where the dock's bottom edge goes: above the taskbar, even an auto-hiding one.</summary>
-    static double DockBottom()
+    FrameworkElement StartButton()
     {
-        var wa = SystemParameters.WorkArea;
-        var abd = new APPBARDATA { cbSize = Marshal.SizeOf<APPBARDATA>() };
-        if (SHAppBarMessage(5 /* ABM_GETTASKBARPOS */, ref abd) != IntPtr.Zero && abd.uEdge == 3 /* bottom */)
-        {
-            var dpi = VisualTreeHelper.GetDpi(Application.Current.MainWindow!);
-            double top = abd.rc.Top / dpi.DpiScaleY;
-            if (top < wa.Bottom) return top;
-        }
-        return wa.Bottom;
+        // The four-pane Windows logo, drawn so it's sharp at any size.
+        var grid = new UniformGrid { Rows = 2, Columns = 2, Width = 17, Height = 17, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+        var logo = Frozen(Color.FromRgb(0x4C, 0xC2, 0xFF));
+        for (int i = 0; i < 4; i++) grid.Children.Add(new Rectangle { Fill = logo, Margin = new Thickness(0.75), RadiusX = 1, RadiusY = 1 });
+        var cell = Cellf(grid, "Start", Brushes.Transparent);
+        cell.MouseLeftButtonUp += (_, _) => { keybd_event(0x5B, 0, 0, UIntPtr.Zero); keybd_event(0x5B, 0, 2, UIntPtr.Zero); };
+        return cell;
     }
 
-    [StructLayout(LayoutKind.Sequential)] struct RECT { public int Left, Top, Right, Bottom; }
-    [StructLayout(LayoutKind.Sequential)] struct APPBARDATA { public int cbSize; public IntPtr hWnd; public uint uCallbackMessage; public uint uEdge; public RECT rc; public IntPtr lParam; }
-    [DllImport("shell32.dll")] static extern IntPtr SHAppBarMessage(uint msg, ref APPBARDATA data);
-
-    ImageSource? IconFor(string exe)
+    FrameworkElement Tile(Item it, bool active)
     {
-        if (_iconCache.TryGetValue(exe, out var hit)) return hit.Image;
-        var img = ShellIcons.Get(exe, 48);
-        _iconCache[exe] = new BitmapCacheEntry(img);
+        var img = IconOf(it);
+        var inner = new Grid();
+        if (img != null)
+        {
+            var image = new Image { Source = img, Width = IconPx, Height = IconPx, Stretch = Stretch.Uniform, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+            RenderOptions.SetBitmapScalingMode(image, BitmapScalingMode.HighQuality);
+            inner.Children.Add(image);
+        }
+        else
+            inner.Children.Add(new TextBlock { Text = it.Name.Length > 0 ? it.Name[..1].ToUpperInvariant() : "?", Foreground = Brushes.White, FontSize = 15, FontWeight = FontWeights.SemiBold, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center });
+
+        if (it.Wins.Count > 0)
+            inner.Children.Add(new Border
+            {
+                Width = active ? 14 : 5, Height = 3, CornerRadius = new CornerRadius(1.5), VerticalAlignment = VerticalAlignment.Bottom,
+                HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 0, 0, 1),
+                Background = active ? Frozen(Color.FromRgb(0x4C, 0xC2, 0xFF)) : Frozen(Color.FromArgb(0xB0, 255, 255, 255)),
+            });
+
+        string tip = it.Wins.Count > 1 ? $"{it.Name} ({it.Wins.Count} windows)" : it.Name;
+        var cell = Cellf(inner, tip, active ? ActiveBrush : Brushes.Transparent);
+        cell.MouseLeftButtonUp += (_, _) => { try { Click(it); } catch (Exception ex) { App.Log(ex); } };
+        cell.ContextMenu = Menu(it);
+        return cell;
+    }
+
+    ImageSource? IconOf(Item it)
+    {
+        if (_icons.TryGetValue(it.Key, out var hit)) return hit;
+        double k = VisualTreeHelper.GetDpi(this).DpiScaleX;
+        int px = (int)Math.Ceiling(IconPx * k * 2);
+        ImageSource? img = it.App != null ? ShellIcons.GetCrisp(@"shell:AppsFolder\" + it.App.Path, px) : null;
+        if (img == null && it.Exe != null) img = ShellIcons.GetCrisp(it.Exe, px);
+        _icons[it.Key] = img;
         return img;
     }
 
-    FrameworkElement Tile(ImageSource? img, string tip, bool running, Action click)
+    ContextMenu Menu(Item it)
     {
-        var scale = new ScaleTransform(1, 1);
-        var image = new Image
+        var m = new ContextMenu();
+        var s = _hub.Settings;
+        if (it.App != null)
         {
-            Source = img, Width = IconSize, Height = IconSize, Stretch = Stretch.Uniform,
-            RenderTransformOrigin = new Point(0.5, 1), RenderTransform = scale,
-        };
-        RenderOptions.SetBitmapScalingMode(image, BitmapScalingMode.HighQuality);
-        var dot = new Border
-        {
-            Width = 4, Height = 4, CornerRadius = new CornerRadius(2), Margin = new Thickness(0, 3, 0, 0),
-            Background = running ? Brushes.White : Brushes.Transparent, HorizontalAlignment = HorizontalAlignment.Center,
-        };
-        var stack = new StackPanel { Margin = new Thickness(4, 0, 4, 0), Cursor = Cursors.Hand, Background = Brushes.Transparent, ToolTip = tip };
-        if (img == null)
-            stack.Children.Add(new Border { Width = IconSize, Height = IconSize, CornerRadius = new CornerRadius(12), Background = new SolidColorBrush(Color.FromArgb(0x30, 255, 255, 255)),
-                Child = new TextBlock { Text = tip.Length > 0 ? tip[..1] : "?", Foreground = Brushes.White, FontSize = 18, FontWeight = FontWeights.SemiBold, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center },
-                RenderTransformOrigin = new Point(0.5, 1), RenderTransform = scale });
-        else stack.Children.Add(image);
-        stack.Children.Add(dot);
-
-        void Grow(double to)
-        {
-            var a = new DoubleAnimation(to, TimeSpan.FromMilliseconds(to > 1 ? 260 : 200)) { EasingFunction = to > 1 ? new SpringEase(10, 12) : new CubicEase { EasingMode = EasingMode.EaseOut } };
-            scale.BeginAnimation(ScaleTransform.ScaleXProperty, a);
-            scale.BeginAnimation(ScaleTransform.ScaleYProperty, a);
+            var pin = new MenuItem { Header = it.Pinned ? "Unpin" : "Keep in the bar" };
+            pin.Click += (_, _) =>
+            {
+                if (it.Pinned) s.DockPins.RemoveAll(n => n.Equals(it.App.Name, StringComparison.OrdinalIgnoreCase));
+                else if (!s.DockPins.Contains(it.App.Name)) s.DockPins.Add(it.App.Name);
+                s.Save();
+                Refresh();
+            };
+            m.Items.Add(pin);
         }
-        stack.MouseEnter += (_, _) => Grow(1.28);
-        stack.MouseLeave += (_, _) => Grow(1);
-        stack.MouseLeftButtonUp += (_, _) => { try { click(); } catch (Exception ex) { App.Log(ex); } HideDock(false); };
-        return stack;
+        var hide = new MenuItem { Header = "Remove from the bar" };
+        hide.Click += (_, _) =>
+        {
+            if (it.App != null) s.DockPins.RemoveAll(n => n.Equals(it.App.Name, StringComparison.OrdinalIgnoreCase));
+            s.HiddenDockApps.Add(it.Exe ?? it.Key);
+            if (it.App != null) s.HiddenDockApps.Add(it.App.Name);
+            s.Save();
+            Refresh();
+        };
+        m.Items.Add(hide);
+        if (it.Wins.Count > 0)
+        {
+            m.Items.Add(new Separator());
+            var close = new MenuItem { Header = it.Wins.Count > 1 ? "Close all windows" : "Close window" };
+            close.Click += (_, _) => { foreach (var w in it.Wins) PostMessage(w.Hwnd, 0x0010 /* WM_CLOSE */, IntPtr.Zero, IntPtr.Zero); };
+            m.Items.Add(close);
+        }
+        return m;
     }
 
-    static void Activate(IntPtr hwnd)
+    void Refresh() { _signature = ""; Poll(); }
+
+    // ---------------- clicking ----------------
+
+    void Click(Item it)
     {
-        if (IsIconic(hwnd)) ShowWindow(hwnd, 9 /* SW_RESTORE */);
-        Native.SetForegroundWindow(hwnd);
+        if (it.Wins.Count == 0)
+        {
+            if (it.App != null) AppCatalog.Launch(it.App);
+            else if (it.Exe != null) Process.Start(new ProcessStartInfo(it.Exe) { UseShellExecute = true });
+            return;
+        }
+        var fg = GetForegroundWindow();
+        int i = it.Wins.FindIndex(w => w.Hwnd == fg);
+        if (i >= 0 && it.Wins.Count == 1) { ShowWindow(fg, 6 /* SW_MINIMIZE */); return; } // like the taskbar
+        Focus(it.Wins[(i + 1) % it.Wins.Count].Hwnd);                                       // several: next one
+        Dispatcher.InvokeAsync(Refresh, DispatcherPriority.Background);
+    }
+
+    static void Focus(IntPtr h)
+    {
+        if (IsIconic(h)) ShowWindow(h, 9 /* SW_RESTORE */);
+        keybd_event(0x12, 0, 0, UIntPtr.Zero);   // a quick Alt tap lets Windows hand over focus
+        keybd_event(0x12, 0, 2, UIntPtr.Zero);
+        Native.SetForegroundWindow(h);
+    }
+
+    // ---------------- matching apps ----------------
+
+    AppEntry? AppFor(string exe)
+    {
+        if (_exeApp.TryGetValue(exe, out var hit)) return hit;
+        if (!_hub.Apps.IsLoaded) return null;
+        var app = _hub.Apps.All.FirstOrDefault(a => a.Path.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) &&
+                                                     Path.GetFileName(a.Path).Equals(Path.GetFileName(exe), StringComparison.OrdinalIgnoreCase))
+               ?? _hub.Apps.All.FirstOrDefault(a => SameApp(a, exe));
+        _exeApp[exe] = app;
+        return app;
+    }
+
+    string Describe(string exe)
+    {
+        if (_desc.TryGetValue(exe, out var d)) return d;
+        try { d = FileVersionInfo.GetVersionInfo(exe).FileDescription ?? ""; } catch { d = ""; }
+        if (d.Length == 0) d = Path.GetFileNameWithoutExtension(exe);
+        return _desc[exe] = d;
+    }
+
+    /// <summary>Start-menu entry and running program are the same app? Compares exe names and the exe's own description.</summary>
+    bool SameApp(AppEntry app, string exe)
+    {
+        string stem = Path.GetFileNameWithoutExtension(exe);
+        if (app.Path.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+            return Path.GetFileName(app.Path).Equals(Path.GetFileName(exe), StringComparison.OrdinalIgnoreCase);
+        if (stem.Equals("explorer", StringComparison.OrdinalIgnoreCase)) return app.Name.Equals("File Explorer", StringComparison.OrdinalIgnoreCase);
+        string desc = Describe(exe);
+        return app.Name.Equals(desc, StringComparison.OrdinalIgnoreCase) || app.Name.Equals(stem, StringComparison.OrdinalIgnoreCase) ||
+               (desc.Length > 3 && app.Name.Contains(desc, StringComparison.OrdinalIgnoreCase)) ||
+               (stem.Length > 3 && app.Path.Contains(stem, StringComparison.OrdinalIgnoreCase));
     }
 
     // ---------------- open windows ----------------
 
-    List<RunningApp> RunningApps()
+    List<Win> OpenWindows()
     {
-        var found = new List<(IntPtr h, string exe, string title)>();
+        var found = new List<Win>();
         EnumWindows((h, _) =>
         {
             if (h == _hwnd || !IsWindowVisible(h) || GetWindow(h, 4 /* GW_OWNER */) != IntPtr.Zero) return true;
             long ex = Native.GetWindowLongPtr(h, Native.GWL_EXSTYLE).ToInt64();
             if ((ex & Native.WS_EX_TOOLWINDOW) != 0) return true;
             if (DwmGetWindowAttribute(h, 14 /* DWMWA_CLOAKED */, out int cloaked, 4) == 0 && cloaked != 0) return true;
-            int len = GetWindowTextLength(h);
-            if (len == 0) return true;
-            var sb = new StringBuilder(len + 1);
-            GetWindowText(h, sb, sb.Capacity);
-            GetWindowThreadProcessId(h, out uint pid);
-            if (pid == Environment.ProcessId) return true;
-            string exe = ExePath(pid);
-            // Store apps live inside ApplicationFrameHost: look at the real app window inside it.
-            if (exe.EndsWith("ApplicationFrameHost.exe", StringComparison.OrdinalIgnoreCase))
-            {
-                EnumChildWindows(h, (c, _) =>
-                {
-                    GetWindowThreadProcessId(c, out uint cp);
-                    if (cp != pid) { exe = ExePath(cp); return false; }
-                    return true;
-                }, IntPtr.Zero);
-            }
-            if (exe.Length == 0) return true;
-            found.Add((h, exe, sb.ToString()));
+            if (GetWindowTextLength(h) == 0) return true;
+            string exe = UsageTracker.ProcessPath(h);
+            if (exe.Length > 0) found.Add(new Win(h, exe));
             return true;
         }, IntPtr.Zero);
-
-        return found.GroupBy(f => f.exe, StringComparer.OrdinalIgnoreCase)
-                    .Select(g => new RunningApp(g.First().h, g.Key, g.First().title, g.Count()))
-                    .Take(14).ToList();
-    }
-
-    static string ExePath(uint pid)
-    {
-        var h = OpenProcess(0x1000 /* QUERY_LIMITED_INFORMATION */, false, pid);
-        if (h == IntPtr.Zero) return "";
-        try
-        {
-            var sb = new StringBuilder(1024);
-            int size = sb.Capacity;
-            return QueryFullProcessImageName(h, 0, sb, ref size) ? sb.ToString() : "";
-        }
-        finally { CloseHandle(h); }
+        return found;
     }
 
     delegate bool EnumProc(IntPtr h, IntPtr l);
     [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc cb, IntPtr l);
-    [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr parent, EnumProc cb, IntPtr l);
     [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
     [DllImport("user32.dll")] static extern bool IsIconic(IntPtr h);
     [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr h, int cmd);
     [DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr h, uint cmd);
-    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder sb, int max);
     [DllImport("user32.dll")] static extern int GetWindowTextLength(IntPtr h);
-    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+    [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] static extern bool PostMessage(IntPtr h, int msg, IntPtr w, IntPtr l);
+    [DllImport("user32.dll")] static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);
     [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr h, int attr, out int value, int size);
-    [DllImport("kernel32.dll")] static extern IntPtr OpenProcess(uint access, bool inherit, uint pid);
-    [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
-    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern bool QueryFullProcessImageName(IntPtr h, int flags, StringBuilder sb, ref int size);
 }

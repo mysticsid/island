@@ -16,6 +16,8 @@ using System.Windows.Shapes;
 using System.Windows.Threading;
 using Island.Services;
 using Path = System.IO.Path;
+using BitmapSource = System.Windows.Media.Imaging.BitmapSource;
+using RenderTargetBitmap = System.Windows.Media.Imaging.RenderTargetBitmap;
 
 namespace Island;
 
@@ -26,7 +28,7 @@ namespace Island;
 /// </summary>
 public sealed class DockWindow : Window
 {
-    const double BarH = 46, Bleed = 3, R = 14, Shoulder = 12, Cell = 38, IconDip = 24, SidePad = 8;
+    const double BarH = 46, Bleed = 3, R = 14, Shoulder = 12, Cell = 40, IconDip = 27, SidePad = 8;
     const int MaxApps = 10;
 
     readonly Hub _hub;
@@ -329,11 +331,11 @@ public sealed class DockWindow : Window
         var inner = new Grid();
         if (img != null)
         {
-            // Drawn at the bitmap's own pixel size: one icon pixel = one screen pixel, so nothing gets resized or blurred.
+            // The HD (256 px) icon, already shrunk smoothly to the exact screen-pixel size it is shown at.
             double k = VisualTreeHelper.GetDpi(this).DpiScaleX;
             double side = img is System.Windows.Media.Imaging.BitmapSource b ? b.PixelWidth / k : IconDip;
             var image = new Image { Source = img, Width = side, Height = side, Stretch = Stretch.Fill, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, SnapsToDevicePixels = true };
-            RenderOptions.SetBitmapScalingMode(image, BitmapScalingMode.NearestNeighbor);
+            RenderOptions.SetBitmapScalingMode(image, BitmapScalingMode.HighQuality);
             inner.Children.Add(image);
         }
         else
@@ -360,15 +362,36 @@ public sealed class DockWindow : Window
     {
         if (_icons.TryGetValue(it.Key, out var hit)) return hit;
         double k = VisualTreeHelper.GetDpi(this).DpiScaleX;
-        // A real icon size (what Windows draws on its own taskbar), e.g. 32 px at 125%.
+        // Take the app's biggest (HD) icon and shrink it once, smoothly, to the exact pixel size on screen.
         int want = (int)Math.Round(IconDip * k);
-        int px = new[] { 16, 20, 24, 32, 40, 48, 64, 96, 128, 256 }.FirstOrDefault(n => n >= want * 0.95, 256);
-        ImageSource? img = null;
-        if (it.Launch != null) img = ShellIcons.GetNative(it.Launch, px);
-        if (img == null && it.App != null) img = ShellIcons.GetNative(@"shell:AppsFolder\" + it.App.Path, px);
-        if (img == null && it.Exe != null) img = ShellIcons.GetNative(it.Exe, px);
+        const int px = 256;
+        BitmapSource? src = null;
+        if (it.Launch != null) src = ShellIcons.GetNative(it.Launch, px);
+        if (src == null && it.App != null) src = ShellIcons.GetNative(@"shell:AppsFolder\" + it.App.Path, px);
+        if (src == null && it.Exe != null) src = ShellIcons.GetNative(it.Exe, px);
+        ImageSource? img = src == null ? null : Shrink(src, want);
         _icons[it.Key] = img;
         return img;
+    }
+
+    /// <summary>High-quality downscale in steps (halving, then the last step), so edges stay smooth and sharp.</summary>
+    static BitmapSource Shrink(BitmapSource src, int size)
+    {
+        BitmapSource cur = src;
+        while (cur.PixelWidth / 2 >= size) cur = Draw(cur, cur.PixelWidth / 2);
+        if (cur.PixelWidth != size) cur = Draw(cur, size);
+        cur.Freeze();
+        return cur;
+    }
+
+    static BitmapSource Draw(BitmapSource src, int size)
+    {
+        var dv = new DrawingVisual();
+        RenderOptions.SetBitmapScalingMode(dv, BitmapScalingMode.Fant);
+        using (var dc = dv.RenderOpen()) dc.DrawImage(src, new Rect(0, 0, size, size));
+        var rtb = new RenderTargetBitmap(size, size, 96, 96, PixelFormats.Pbgra32);
+        rtb.Render(dv);
+        return rtb;
     }
 
     ContextMenu Menu(Item it)

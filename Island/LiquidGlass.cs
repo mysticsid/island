@@ -92,13 +92,18 @@ public sealed class LiquidGlassLayer : IDisposable
         else { _timer.Stop(); _image.Source = null; _fx.Blurred = null; _backdrop.Release(); _keys?.Dispose(); _keys = null; _forScreenshot = false; }
     }
 
-    /// <summary>Re-capture now (shape or position changed).</summary>
+    /// <summary>Largest the island ever gets (DIP): the open panel. The backdrop is always captured at this size.</summary>
+    public Size MaxSize { get; set; } = new(602, 224);
+
+    /// <summary>The shape or position changed: move the glass to match (re-captures only if the island left the captured area).</summary>
     public void Invalidate()
     {
-        if (_on) Refresh();
+        if (_on) Refresh(capture: false);
     }
 
-    void Refresh()
+    int _cx, _cy, _cw, _ch; // the area last captured (physical px)
+
+    void Refresh(bool capture = true)
     {
         // 30 fps while open or animating, 10 fps when closed; nothing while hidden.
         var interval = TimeSpan.FromMilliseconds(Busy() ? 33 : 100);
@@ -116,13 +121,25 @@ public sealed class LiquidGlassLayer : IDisposable
             int ix = (int)Math.Round(a.X), iy = (int)Math.Round(a.Y), iw = (int)Math.Round(b.X - a.X), ih = (int)Math.Round(b.Y - a.Y);
             // Grab a margin around it: the rim bends in what's just outside the glass.
             int m = (int)Math.Ceiling(_fx.Refraction * 1.6 + 4);
+            // One fixed area, big enough for the open island, centred under it and starting at its top. While the island
+            // grows or shrinks it stays the same, so nothing is re-allocated or swapped mid-animation (that flickered):
+            // each frame only moves the glass shape over the same picture.
+            int fw = (int)Math.Ceiling(Math.Max(MaxSize.Width * k, iw)) + 2 * m;
+            int fh = (int)Math.Ceiling(Math.Max(MaxSize.Height * k, ih)) + 2 * m;
             var screen = System.Windows.Forms.SystemInformation.VirtualScreen;
-            int cx = Math.Max(screen.Left, ix - m), cy = Math.Max(screen.Top, iy - m);
-            int cr = Math.Min(screen.Right, ix + iw + m), cb = Math.Min(screen.Bottom, iy + ih + m);
+            int cx = Math.Max(screen.Left, ix + iw / 2 - fw / 2), cy = Math.Max(screen.Top, iy - m);
+            int cr = Math.Min(screen.Right, cx + fw), cb = Math.Min(screen.Bottom, cy + fh);
             int cw = cr - cx, ch = cb - cy;
             if (cw < 8 || ch < 8) return;
 
-            bool changed = _backdrop.Grab(cx, cy, cw, ch);
+            // Rounding wobbles the centre by a pixel while the width animates; only a real move counts.
+            bool moved = Math.Abs(cx - _cx) > 2 || Math.Abs(cy - _cy) > 2 || cw != _cw || ch != _ch;
+            if (!moved) { cx = _cx; cy = _cy; cr = cx + cw; cb = cy + ch; }
+            if (capture || moved || _backdrop.Sharp == null)
+            {
+                _backdrop.Grab(cx, cy, cw, ch);
+                (_cx, _cy, _cw, _ch) = (cx, cy, cw, ch);
+            }
             if (_image.Source != _backdrop.Sharp) _image.Source = _backdrop.Sharp;
             if (_fx.Blurred is not ImageBrush ib || ib.ImageSource != _backdrop.Blur)
                 _fx.Blurred = new ImageBrush(_backdrop.Blur);
@@ -140,7 +157,6 @@ public sealed class LiquidGlassLayer : IDisposable
             double big = Math.Clamp((ih / k - 60) / 120, 0, 1);
             _fx.Frost = Math.Round(_frostSmall + (_frostBig - _frostSmall) * big, 3);
             _fx.Tint = Math.Round(_tintSmall + (_tintBig - _tintSmall) * big, 3);
-            _ = changed;
         }
         catch (Exception ex) { App.Log(ex); }
     }
@@ -203,7 +219,9 @@ sealed class Backdrop
         if (_screenDC == IntPtr.Zero) _screenDC = GetDC(IntPtr.Zero);
         if (w != _w || h != _h) Resize(w, h);
 
-        BitBlt(_memDC, 0, 0, w, h, _screenDC, x, y, SRCCOPY | CAPTUREBLT);
+        // No CAPTUREBLT: it makes Windows hide and re-show the mouse cursor on every grab, so the pointer flickered
+        // while hovering the island. With desktop composition the plain copy already includes see-through windows.
+        BitBlt(_memDC, 0, 0, w, h, _screenDC, x, y, SRCCOPY);
 
         // Cheap change check on a sparse grid: a still desktop costs only the BitBlt.
         long hash = 17;
@@ -305,7 +323,7 @@ sealed class Backdrop
         Sharp = Blur = null;
     }
 
-    const int SRCCOPY = 0x00CC0020, CAPTUREBLT = 0x40000000;
+    const int SRCCOPY = 0x00CC0020;
     [StructLayout(LayoutKind.Sequential)]
     struct BITMAPINFOHEADER { public int biSize, biWidth, biHeight; public short biPlanes, biBitCount; public int biCompression, biSizeImage, biXPelsPerMeter, biYPelsPerMeter, biClrUsed, biClrImportant; }
     [DllImport("user32.dll")] static extern IntPtr GetDC(IntPtr h);

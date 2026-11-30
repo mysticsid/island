@@ -11,7 +11,7 @@
     <AssemblyName>Island</AssemblyName>
     <RootNamespace>Island</RootNamespace>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <Version>0.8.7</Version>
+    <Version>0.8.8</Version>
     <ApplicationIcon>Island.ico</ApplicationIcon>
     <NoWarn>$(NoWarn);CA1416;WFO0003</NoWarn>
   </PropertyGroup>

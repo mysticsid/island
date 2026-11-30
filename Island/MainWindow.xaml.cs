@@ -606,7 +606,7 @@ public partial class MainWindow : Window
             Kind.Game => 340,
             Kind.Toast => 260,
             Kind.AgentWork or Kind.AgentWait => 280,
-            _ => Notch ? 250 : 226, // idle status bar: weather/date · time · battery
+            _ => Notch ? 292 : 268, // idle status bar: weather/date · time · battery (room for "100%" + battery clear of the round ends)
         };
         return (w, h, h / 2);
     }

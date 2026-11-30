@@ -619,13 +619,33 @@ public partial class MainWindow : Window
         _fromH = IslandBox.Height;
         _fromR = _curR;
         (_toW, _toH, _toR) = t;
+        if (FrameLog) { _frames.Clear(); _fsw.Restart(); }
         BeginAnimation(MorphProperty, null); // drops back to 0 = current shape, no jump
-        BeginAnimation(MorphProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(ms)) { EasingFunction = ease });
+        var anim = new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(ms)) { EasingFunction = ease };
+        if (FrameLog) anim.Completed += (_, _) => LogMorphDone();
+        BeginAnimation(MorphProperty, anim);
+    }
+
+    // Design check only (ISLAND_FRAME_LOG=1): frame gaps of every shape change go to frames.log next to the exe.
+    static readonly bool FrameLog = Environment.GetEnvironmentVariable("ISLAND_FRAME_LOG") == "1";
+    readonly System.Diagnostics.Stopwatch _fsw = new();
+    readonly System.Collections.Generic.List<double> _frames = new();
+
+    void LogFrame(double t) => _frames.Add(_fsw.Elapsed.TotalMilliseconds);
+
+    void LogMorphDone()
+    {
+        if (_frames.Count < 3) return;
+        var gaps = _frames.Zip(_frames.Skip(1), (a, b) => b - a).ToList();
+        string line = $"{DateTime.Now:HH:mm:ss.fff} {_fromW:0}x{_fromH:0} -> {_toW:0}x{_toH:0}  frames={gaps.Count} avg={gaps.Average():0.0}ms max={gaps.Max():0.0}ms over25ms={gaps.Count(g => g > 25)}";
+        try { System.IO.File.AppendAllText(System.IO.Path.Combine(AppContext.BaseDirectory, "frames.log"), line + Environment.NewLine); } catch { }
+        _frames.Clear();
     }
 
     void OnMorph()
     {
         double t = Morph;
+        if (FrameLog) LogFrame(t);
         ApplyShape(_fromW + (_toW - _fromW) * t, _fromH + (_toH - _fromH) * t, _fromR + (_toR - _fromR) * t);
     }
 
@@ -704,7 +724,14 @@ public partial class MainWindow : Window
             BeginTime = TimeSpan.FromMilliseconds(delay),
             EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
         };
-        if (done != null) a.Completed += (_, _) => done();
+        // A see-through window redraws everything visible each frame, so a faded-out shadow (a big blur) is taken out entirely.
+        bool shadow = el is FrameworkElement { Name: "ShadowBox" };
+        if (shadow && to > 0) el.Visibility = Visibility.Visible;
+        a.Completed += (_, _) =>
+        {
+            if (shadow && to == 0 && el.Opacity == 0) el.Visibility = Visibility.Hidden;
+            done?.Invoke();
+        };
         el.BeginAnimation(OpacityProperty, a);
     }
 
@@ -1248,36 +1275,53 @@ public partial class MainWindow : Window
         double cardW = Math.Clamp(Math.Ceiling(AlertCard.DesiredSize.Width), 300, 440);
         AlertCard.Width = cardW;
         AlertCard.Measure(new Size(cardW, double.PositiveInfinity));
-        double cardH = Math.Ceiling(AlertCard.DesiredSize.Height);
-        const double padX = 20, padTop = 16, padBottom = 16;
-        double islandH = cardH + padTop + padBottom;
-        // Corners follow the icon's corners (concentric), capped for tall cards with buttons.
-        double radius = Notch ? Math.Min(30, islandH / 2) : Math.Min(36, islandH / 2);
+        // DesiredSize includes the card's own top margin; take it out so the gap isn't counted twice (it was: 16 on top, 32 below).
+        double cardH = Math.Ceiling(AlertCard.DesiredSize.Height - AlertCard.Margin.Top - AlertCard.Margin.Bottom);
+        // Same gap on every side, and corners concentric with the icon's (icon radius 12 + gap).
+        const double pad = AlertPad;
+        double islandH = cardH + pad * 2;
+        double radius = Math.Min(12 + pad, islandH / 2);
+        AlertCard.Margin = new Thickness(0, pad, 0, 0);
 
-        Fade(Compact, 0, 90, 0);
-        Fade(ShadowBox, 1, 300, 0);
-        // Content springs in just behind the shape: slightly small and raised, settling into place.
+        // Hold the content at its starting pose, then start everything on the next idle frame: the layout and
+        // window resize above have been drawn by then, so the first frames of the motion aren't skipped (no jump).
         AlertCard.Opacity = 0;
-        Fade(AlertCard, 1, 220, 140);
-        var springIn = new BackEase { Amplitude = 0.35, EasingMode = EasingMode.EaseOut };
-        var dur = TimeSpan.FromMilliseconds(420);
-        var begin = TimeSpan.FromMilliseconds(110);
-        AlertScale.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(0.92, 1, dur) { EasingFunction = springIn, BeginTime = begin });
-        AlertScale.BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(0.92, 1, dur) { EasingFunction = springIn, BeginTime = begin });
-        AlertShift.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(-8, 0, dur) { EasingFunction = springIn, BeginTime = begin });
-        MorphTo((cardW + padX * 2, islandH, radius), new SpringEase(8, 10), 650);
+        AlertScale.BeginAnimation(ScaleTransform.ScaleXProperty, null);
+        AlertScale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
+        AlertShift.BeginAnimation(TranslateTransform.YProperty, null);
+        AlertScale.ScaleX = AlertScale.ScaleY = 0.9;
+        AlertShift.Y = -6;
+        var shown = _alert;
+        Dispatcher.BeginInvoke(DispatcherPriority.Background, () =>
+        {
+            if (_alert != shown) return;
+            // One spring for the shape and the content, so they move as a single piece.
+            var spring = new SpringEase(9, 8.5);
+            var dur = TimeSpan.FromMilliseconds(620);
+            Fade(Compact, 0, 110, 0);
+            Fade(AlertCard, 1, 220, 70);
+            AlertScale.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(0.9, 1, dur) { EasingFunction = spring });
+            AlertScale.BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(0.9, 1, dur) { EasingFunction = spring });
+            AlertShift.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(-6, 0, dur) { EasingFunction = spring });
+            MorphTo((cardW + pad * 2, islandH, radius), spring, 620);
+            Fade(ShadowBox, 1, 260, 380); // shadow arrives once the shape has (almost) settled
+        });
         if (_alert.Chime) PlayChime();
     }
+
+    const double AlertPad = 16;
 
     void DismissAlert()
     {
         if (_alert == null) return;
         _alert = null;
         _alertAuto.Stop();
-        Fade(AlertCard, 0, 120, 0, () => { if (_alert == null) AlertCard.Visibility = Visibility.Collapsed; });
-        var shrink = new DoubleAnimation(0.95, TimeSpan.FromMilliseconds(140)) { EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseIn } };
+        // Content leaves first (quick fade and slight shrink), then the shape settles back without bouncing.
+        Fade(AlertCard, 0, 130, 0, () => { if (_alert == null) AlertCard.Visibility = Visibility.Collapsed; });
+        var shrink = new DoubleAnimation(0.92, TimeSpan.FromMilliseconds(180)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseIn } };
         AlertScale.BeginAnimation(ScaleTransform.ScaleXProperty, shrink);
         AlertScale.BeginAnimation(ScaleTransform.ScaleYProperty, shrink);
+        Fade(ShadowBox, 0, 120, 0);
         if (_alerts.Count > 0)
         {
             // Next one pops after a short breath.
@@ -1286,10 +1330,9 @@ public partial class MainWindow : Window
             t.Start();
             return;
         }
-        Fade(ShadowBox, 0, 200, 0);
-        Fade(Compact, 1, 200, 170);
+        Fade(Compact, 1, 220, 200);
         UpdateCompact();
-        MorphTo(CompactTarget(), new SpringEase(10, 8), 560);
+        MorphTo(CompactTarget(), new SpringEase(11, 7.5), 560);
         _shrink.Stop();
         _shrink.Start();
     }

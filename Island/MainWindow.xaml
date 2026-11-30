@@ -11,7 +11,7 @@
   <Grid x:Name="Scaler" VerticalAlignment="Top" Width="700">
     <!-- Soft shadow, only shown when the card is open -->
     <Border x:Name="ShadowBox" HorizontalAlignment="Center" VerticalAlignment="Top"
-            Background="Black" IsHitTestVisible="False" Opacity="0">
+            Background="Black" IsHitTestVisible="False" Opacity="0" Visibility="Hidden">
       <Border.Effect>
         <DropShadowEffect BlurRadius="30" ShadowDepth="8" Direction="270" Opacity="0.5" Color="Black"/>
       </Border.Effect>

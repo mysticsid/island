@@ -7,6 +7,7 @@
       <RowDefinition Height="28"/>
       <RowDefinition Height="12"/>
       <RowDefinition Height="*"/>
+      <RowDefinition Height="Auto"/>
     </Grid.RowDefinitions>
     <Grid>
       <TextBox x:Name="Search" Style="{StaticResource Input}" Tag="Search the web or type a link, press Enter" Padding="32,0,12,0"
@@ -14,6 +15,13 @@
       <TextBlock Text="&#xE774;" FontFamily="{StaticResource Icons}" FontSize="12" Foreground="{StaticResource Sub}"
                  VerticalAlignment="Center" Margin="12,0,0,0" IsHitTestVisible="False"/>
     </Grid>
-    <WrapPanel x:Name="Sites" Grid.Row="2"/>
+    <!-- Lights up while an app or link is dragged over the island -->
+    <Border x:Name="DropZone" Grid.Row="2" BorderThickness="1.5" BorderBrush="Transparent" CornerRadius="14" Margin="-6,-6,-6,0" Padding="6,6,6,0">
+      <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <WrapPanel x:Name="Sites"/>
+      </ScrollViewer>
+    </Border>
+    <TextBlock x:Name="Hint" Grid.Row="3" FontSize="10.5" Foreground="{StaticResource Sub}" Margin="2,4,0,0"
+               Text="Drag apps (from Start or the desktop) or links (from your browser) here to add them · Right-click to remove"/>
   </Grid>
 </UserControl>

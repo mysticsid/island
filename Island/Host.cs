@@ -17,6 +17,9 @@ public static class Host
 
     public static Settings Settings { get; set; } = new();
 
+    /// <summary>Installed apps (Start menu), for opening and dropping apps from any tab.</summary>
+    public static AppCatalog? Apps { get; set; }
+
     /// <summary>Open the settings window.</summary>
     public static Action? OpenSettings;
 

@@ -193,6 +193,7 @@ public partial class MainWindow : Window
         hub.Audio.MicsChanged += () => { UpdateCompact(); ControlsPage.RefreshMic(); ControlsPage.RefreshDevices(); };
         if (Environment.GetEnvironmentVariable("ISLAND_DEMO_ALERTS") == "1") DemoAlerts(hub);
 
+        Host.Apps = hub.Apps;
         Host.RequestKeyboard = RequestKeyboard;
         Host.CloseIsland = Collapse;
         ArrangeTabs();
@@ -303,34 +304,46 @@ public partial class MainWindow : Window
 
     static bool HasFiles(DragEventArgs e) => e.Data.GetDataPresent(DataFormats.FileDrop) && !Views.ShelfView.IsDraggingOut;
 
+    // Apps (programs, shortcuts, Start-menu apps) and web links go to the Web tab's quick launch; other files to the Shelf.
+    // If you've opened the Shelf yourself, everything goes there.
+    bool _dragToWeb;
+
+    bool WantsWeb(DragEventArgs e) =>
+        !Views.ShelfView.IsDraggingOut && !_settings.HiddenTabs.Contains("Web") &&
+        !(_expanded && TabShelf.IsChecked == true) && Views.WebTabView.CanAdd(e.Data);
+
     void Island_DragEnter(object sender, DragEventArgs e)
     {
         e.Handled = true;
-        if (!HasFiles(e)) { e.Effects = DragDropEffects.None; return; }
-        e.Effects = DragDropEffects.Copy;
+        _dragToWeb = WantsWeb(e);
+        if (!_dragToWeb && !HasFiles(e)) { e.Effects = DragDropEffects.None; return; }
+        e.Effects = _dragToWeb ? DragDropEffects.Link : DragDropEffects.Copy;
         _hoverIn.Stop();
         _hoverOut.Stop();
         if (!_expanded) Expand();
-        TabShelf.IsChecked = true;
-        ShelfPage.SetDragHighlight(true);
+        if (_dragToWeb) { TabWeb.IsChecked = true; WebPage.SetDragHighlight(true); }
+        else { TabShelf.IsChecked = true; ShelfPage.SetDragHighlight(true); }
     }
 
     void Island_DragOver(object sender, DragEventArgs e)
     {
-        e.Effects = HasFiles(e) ? DragDropEffects.Copy : DragDropEffects.None;
+        e.Effects = _dragToWeb ? DragDropEffects.Link : HasFiles(e) ? DragDropEffects.Copy : DragDropEffects.None;
         e.Handled = true;
     }
 
     void Island_DragLeave(object sender, DragEventArgs e)
     {
         ShelfPage.SetDragHighlight(false);
+        WebPage.SetDragHighlight(false);
         if (_expanded) _hoverOut.Start(); // closes unless the cursor comes back
     }
 
     void Island_Drop(object sender, DragEventArgs e)
     {
         ShelfPage.SetDragHighlight(false);
-        if (HasFiles(e) && e.Data.GetData(DataFormats.FileDrop) is string[] paths) _shelf.Add(paths);
+        WebPage.SetDragHighlight(false);
+        if (_dragToWeb) WebPage.Add(e.Data);
+        else if (HasFiles(e) && e.Data.GetData(DataFormats.FileDrop) is string[] paths) _shelf.Add(paths);
         e.Handled = true;
     }
 
